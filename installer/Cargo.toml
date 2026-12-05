@@ -1,0 +1,13 @@
+[package]
+name = "hone-rs-setup"
+version = "0.1.0"
+edition = "2021"
+description = "One-click Windows installer for Hone-RS"
+
+[dependencies]
+winreg = "0.55"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
