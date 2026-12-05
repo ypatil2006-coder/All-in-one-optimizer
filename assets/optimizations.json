@@ -1,0 +1,2126 @@
+[
+  {
+    "id": "5Q8oOtIH",
+    "name": "Optimize FPS & Input Lag",
+    "description": "This optimization applies gaming, input, scheduling, timer, and priority tweaks to reduce latency and improve responsiveness.",
+    "section": "recommended",
+    "order": 3,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "NuWCOu4K",
+    "name": "Optimize NVIDIA Performance",
+    "description": "This optimization applies NVIDIA driver and control panel settings aimed at improving performance and reducing latency.",
+    "section": "recommended",
+    "order": 4,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": true,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckNVIDIA"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "9fg3h5sr",
+    "name": "Optimize Radeon Control Panel Settings",
+    "description": "This optimization applies Radeon control panel settings to reduce overlays, update prompts, web content, and extra driver background features.",
+    "section": "recommended",
+    "order": 5,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [
+      "CheckAMD"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "ehOxENN4",
+    "name": "Optimize AMD GPU Settings",
+    "description": "Fine-tunes settings for AMD graphics cards. This helps you get the best performance and stability from your AMD hardware.",
+    "section": "recommended",
+    "order": 6,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckAMD"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "QDMUbWag",
+    "name": "Optimize Integrated Intel GPU",
+    "description": "Adjusts settings to get better performance from your integrated Intel graphics. This can be useful on systems without a dedicated graphics card.",
+    "section": "recommended",
+    "order": 7,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckIntel"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "RqbxUufM",
+    "name": "Optimize Device Affinities",
+    "description": "Helps assign your devices to the best CPU cores for the job. This can make your system run more efficiently.",
+    "section": "recommended",
+    "order": 8,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "oPu4x2Ef",
+    "name": "Optimize Message Signal Interrupts",
+    "description": "Improves how your devices communicate with your CPU. This can make your system more responsive and reduce performance issues.",
+    "section": "recommended",
+    "order": 9,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": true,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "3WwEZo0M",
+    "name": "Optimize Storage & Memory",
+    "description": "This optimization improves storage and memory responsiveness by tuning drive, I/O, memory-management, and storage-related Windows settings.",
+    "section": "recommended",
+    "order": 10,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "XLSEdxVW",
+    "name": "Optimize Network Performance",
+    "description": "This optimization tunes Windows networking, adapter behavior, offloading, QoS, and TCP settings to reduce latency and improve network responsiveness.",
+    "section": "recommended",
+    "order": 11,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Network & Ping"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "9C0X9LiC",
+    "name": "Reduce Windows Background Activity",
+    "description": "This optimization reduces Windows background services, scheduled tasks, and compatibility features to lower system activity.",
+    "section": "recommended",
+    "order": 13,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "vuhb28o8",
+    "name": "Optimize Browser Background",
+    "description": "Reduces the background activity of Chrome and Edge. This helps free up resources when your browser isn't the main window you're using.",
+    "section": "recommended",
+    "order": 15,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Browsers will not run in the background when closed. You won't receive notifications and first launch may be slower.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "uax9Y8Ty",
+    "name": "Enhance NVIDIA Privacy",
+    "description": "Turns off NVIDIA's data collection and telemetry services. This improves your privacy and reduces background system activity.",
+    "section": "recommended",
+    "order": 20,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": true,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental",
+      "Privacy"
+    ],
+    "checks": [
+      "CheckNVIDIA"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "Ug4IxWMf",
+    "name": "Disable Hibernation",
+    "description": "Turns off the hibernation feature. This can free up a good amount of disk space and may lead to faster startup times.",
+    "section": "recommended",
+    "order": 27,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Hibernate and Fast Startup will be disabled and the hiberfile removed to free disk space. Not recommended on laptops.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "7cOugH6F",
+    "name": "Optimize Windows Explorer",
+    "description": "Includes several tweaks to make File Explorer faster and easier to use. This helps you manage your files more efficiently.",
+    "section": "recommended",
+    "order": 29,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "wjk2yias",
+    "name": "Set Visual Effects For performance",
+    "description": "Turns off some of Windows' visual animations and effects. We leave a few on to keep things looking good while still improving performance.",
+    "section": "free",
+    "order": 19,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "3t0h7gxy",
+    "name": "Optimize Context Menu",
+    "description": "Adds useful options to your right-click menu. You can 'Take Ownership' of files, create new file types easily, and launch apps with different priorities.",
+    "section": "free",
+    "order": 28,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "HpV3uIvW",
+    "name": "Disable Fax And Print",
+    "description": "Turns off the Fax and Print features in Windows. This is useful if you don't use them and want to free up some system resources.",
+    "section": "free",
+    "order": 31,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Print Spooler and Fax services will be turned off. You cannot print or fax, including Microsoft Print to PDF and XPS, and printer management will be unavailable until you revert.",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "A1y48HXQ",
+    "name": "Disable \"- Shortcut\" suffix when creating shortcuts",
+    "description": "Removes the '- Shortcut' text that Windows adds to new shortcuts. This keeps your file names cleaner and more organized.",
+    "section": "free",
+    "order": 35,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "cgcg315u",
+    "name": "Disable Action Center",
+    "description": "Hides the Action Center icon and panel from your taskbar. This gives your desktop a cleaner look.",
+    "section": "free",
+    "order": 36,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "vbz0p0ii",
+    "name": "Disable Boot Logo",
+    "description": "Hides the Windows logo during startup for a cleaner, faster-feeling boot experience.",
+    "section": "free",
+    "order": 37,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "DQ1beeJb",
+    "name": "Disable Boot Menu Timeout",
+    "description": "Makes Windows boot straight to your default operating system without showing the selection screen. To choose another OS, you'll need to turn this off.",
+    "section": "free",
+    "order": 38,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "The Operating System selection menu will not show. Windows will go straight to the default OS. If you use more than one OS, check your default now. You can change it later in MSConfig > Boot.",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": [
+      "8pIEhLlF"
+    ]
+  },
+  {
+    "id": "vxlrldeq",
+    "name": "Disable Browser Updates",
+    "description": "Stops Firefox, Edge, and Chrome from updating automatically. This gives you more control but means you have to update them yourself.",
+    "section": "free",
+    "order": 41,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Your browser will not auto update. Security risk grows over time, update manually at least once a month.",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "eeonbkv7",
+    "name": "Disable Ease Of Access Settings",
+    "description": "Turns off accessibility features like magnifier, narrator, and sticky keys. This can reduce a small amount of CPU overhead.",
+    "section": "free",
+    "order": 44,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "VAipoxBx",
+    "name": "Disable HomeGroup",
+    "description": "Removes the old HomeGroup feature for network sharing. Since it's no longer used in modern Windows, disabling it can clean up your network settings.",
+    "section": "free",
+    "order": 48,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "bhixaibk",
+    "name": "Disable Live Tiles",
+    "description": "Turns off the animated Live Tiles in the Start Menu. This makes the menu look cleaner and simpler.",
+    "section": "free",
+    "order": 51,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "gx5vkld5",
+    "name": "Disable Lock Power Option",
+    "description": "Removes the 'Lock' option from the Start Menu's power button.",
+    "section": "free",
+    "order": 52,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "uxMCjeFx",
+    "name": "Disable Lock Screen",
+    "description": "Skips the lock screen when you start your computer. This lets you boot directly to the desktop if you don't use a password.",
+    "section": "free",
+    "order": 53,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "nrflzg6z",
+    "name": "Disable Lock Screen Blur",
+    "description": "Removes the acrylic blur effect from the Windows lock screen background. This can provide a small performance improvement.",
+    "section": "free",
+    "order": 54,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "up9wiW80",
+    "name": "Disable My People",
+    "description": "Removes the 'My People' feature from the taskbar. This cleans up the interface if you don't use it to pin contacts.",
+    "section": "free",
+    "order": 56,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "r01odzd9",
+    "name": "Disable Notifications",
+    "description": "Turns off system notifications. This can reduce distractions and a small amount of CPU usage.",
+    "section": "free",
+    "order": 58,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "4CK4ySOv",
+    "name": "Disable Sticky Keys",
+    "description": "Turns off the Sticky Keys accessibility feature. This prevents it from activating by accident while you're typing or gaming.",
+    "section": "free",
+    "order": 61,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "co7irvci",
+    "name": "Disable Storage Sense",
+    "description": "Turns off Windows' automatic temporary file cleanup. We suggest using Hone's Junk Cleaner instead for more control.",
+    "section": "free",
+    "order": 62,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "kHfXNuV9",
+    "name": "Disable Touch Settings",
+    "description": "Turns off touch-related features and settings. This is useful for non-touch devices and can improve performance.",
+    "section": "free",
+    "order": 65,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Touchscreens, pens, and some touchpad features will stop working until you revert.",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "smwe5jff",
+    "name": "Disable Transparency",
+    "description": "Turns off transparency effects in the Start Menu and taskbar. This can provide a small performance boost, especially on older hardware.",
+    "section": "free",
+    "order": 66,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "1uqq6b4x",
+    "name": "Disable Windows Focus Assist",
+    "description": "Turns off the Windows Focus Assist feature. This helps you avoid distractions by silencing notifications while you work or game.",
+    "section": "free",
+    "order": 77,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "eW9ePZyc",
+    "name": "Disable Windows Insider",
+    "description": "Prevents your PC from getting pre-release Windows updates. This is for users who want to stick with the stable, public version of Windows.",
+    "section": "free",
+    "order": 79,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "hac9fl1v",
+    "name": "Disable Windows Mobility Center",
+    "description": "Turns off the Windows Mobility Center, which is a panel with shortcuts to accessibility and display options.",
+    "section": "free",
+    "order": 80,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "tRKUtRGu",
+    "name": "Enable Classic Right Click Menu On Windows 11",
+    "description": "Brings back the full right-click menu from Windows 10. This makes it easier to find all your context menu options without an extra click.",
+    "section": "free",
+    "order": 88,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckW11"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "e2BzuKOD",
+    "name": "Enable Explorer Compact Mode",
+    "description": "Reduces the space between files and folders in File Explorer. This lets you see more items on the screen at once.",
+    "section": "free",
+    "order": 90,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "r4mf7nte",
+    "name": "Enable Old NVIDIA Sharpening",
+    "description": "Brings back a previous version of NVIDIA's image sharpening filter, which some users prefer for its look.",
+    "section": "free",
+    "order": 93,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckNVIDIA"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "ddfmnd4x",
+    "name": "Enable Old Volume Flyout",
+    "description": "Brings back the simple, classic volume indicator from Windows 7. A nice touch for those who prefer the old style.",
+    "section": "free",
+    "order": 94,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckW10AndLess"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "ijn0qyv9",
+    "name": "Increase Taskbar Transparency",
+    "description": "Makes your taskbar more transparent for a cleaner look. This is a visual tweak that might slightly decrease performance.",
+    "section": "free",
+    "order": 98,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "bAK0k9Cd",
+    "name": "Optimize JPEG Wallpaper Quality",
+    "description": "Sets your wallpaper quality to 100%. By default, Windows compresses it to 85%, so this makes your background look sharper.",
+    "section": "free",
+    "order": 111,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "9s7QXRMh",
+    "name": "Restore Legacy Boot Menu",
+    "description": "Brings back the older Windows boot menu. This can speed up startup and lets you use F8 for advanced boot options.",
+    "section": "free",
+    "order": 139,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "4lbijo1s",
+    "name": "Show All Taskbar Tray Icons",
+    "description": "Makes all of your background app icons visible on the taskbar. Be careful, as this can look cluttered if you have a lot of apps running.",
+    "section": "free",
+    "order": 142,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "eSdLihZR",
+    "name": "Show PC Boot Information",
+    "description": "Displays detailed messages during startup and shutdown. This doesn't speed up the process, but it can make it feel faster and helps with troubleshooting.",
+    "section": "free",
+    "order": 143,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "mi3edaf9",
+    "name": "Use Windows 10 classic Alt-Tab menu",
+    "description": "Brings back the simpler Alt-Tab app switcher from Windows 10. Perfect for those who prefer the classic style.",
+    "section": "free",
+    "order": 145,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckOldAltTab",
+      "CheckW11"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "X3M8P5kQ",
+    "name": "Lock Theme & Icons",
+    "description": "This optimization prevents Windows themes from changing mouse pointers and desktop icons.",
+    "section": "free",
+    "order": 161,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "tKM21cdI",
+    "name": "Disable Windows GameBar",
+    "description": "Turns off the Windows Game Bar overlay. If you don't use its features, disabling it can free up resources for your game.",
+    "section": "intermediate",
+    "order": 12,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Xbox Game Bar, capture, and overlays will not be available until you revert.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "ENLA3R1v",
+    "name": "Reduce Ads & Tracking",
+    "description": "This optimization reduces Windows, browser, Office, and app telemetry, ads, suggestions, and promotional background tasks.",
+    "section": "intermediate",
+    "order": 14,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "k6ad89bg",
+    "name": "Enable Maximum Performance Power Mode",
+    "description": "This optimization applies a maximum-performance power configuration to reduce power saving behavior and improve responsiveness.",
+    "section": "intermediate",
+    "order": 18,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This optimization is intended for desktop systems and performance scenarios. Power efficiency and battery life may be reduced.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "bET8y0aD",
+    "name": "Optimize Graphics Presentation Latency",
+    "description": "This optimization tunes Windows graphics presentation and scheduling behavior to reduce display latency.",
+    "section": "intermediate",
+    "order": 21,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": true,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [
+      "CheckW11"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "istk0001",
+    "name": "Disable Dynamic Interrupt Steering",
+    "description": "This optimization disables Windows dynamic interrupt steering and enforces fixed interrupt routing based on the active power plan. By preventing the system from dynamically moving hardware interrupts between CPU cores, it can reduce scheduling variability and improve consistency in latency-sensitive workloads.",
+    "section": "intermediate",
+    "order": 30,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "z90xk5at",
+    "name": "Clean Taskbar, Start Menu and Search",
+    "description": "This optimization cleans the taskbar, Start Menu, Search, and suggestion features by reducing web results, recommendations, and promotional shell content.",
+    "section": "intermediate",
+    "order": 34,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "YAnVLycP",
+    "name": "Optimize Mouse",
+    "description": "Adjusts mouse settings for smoother and more precise movement. This gets you closer to a 1:1 feel, which is great for gaming and daily use.",
+    "section": "intermediate",
+    "order": 50,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This optimization disables mouse acceleration, which improves mouse consistency and precision. If you are used to having the default Windows mouse acceleration enabled, your mouse may feel faster/different.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "PE9bgwi0",
+    "name": "Disable Windows Services",
+    "description": "Lets you turn off Windows services you don't need. This can reduce resource usage and improve performance.",
+    "section": "intermediate",
+    "order": 83,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "OVmpBwHD",
+    "name": "Optimize SMB",
+    "description": "Improves the speed and security of your local network file sharing. It disables the old, insecure SMBv1 and optimizes the newer versions.",
+    "section": "intermediate",
+    "order": 120,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "D6Q1F8uZ",
+    "name": "Disable Disk Quotas",
+    "description": "This optimization disables Windows disk quota enforcement, quota limits, and quota warning events.",
+    "section": "intermediate",
+    "order": 162,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This disables Windows disk quota controls. Do not use on shared or managed PCs that rely on storage limits.",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "ctfmon26",
+    "name": "Reduce Text Input Overhead",
+    "description": "This optimization disables unused Windows text input services to reduce CTFMON background activity, CPU usage, and context switching. Enable it if you do not use voice typing, touch keyboards, emoji input, or language input methods.",
+    "section": "expert",
+    "order": 1,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "A9kR7mQe",
+    "name": "Maximize Receive and Transmit Buffer",
+    "description": "This optimization aims at maximizing your receive and transmit buffers for your network adapter. This should lead to a more stable connection and faster speeds.",
+    "section": "expert",
+    "order": 2,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Network & Ping"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "boywrotd",
+    "name": "Disable VBS & Hyper-V",
+    "description": "Turns off virtualization-based security features. This can significantly improve performance in games, but it reduces system security.",
+    "section": "expert",
+    "order": 25,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This optimization is not compatible with games that have kernel anticheats, such as Valorant (Vanguard) & Fortnite (Easy AntiCheat). It also breaks Virtual Machines (VMs) and WSL. Do not use this if you play games with strict anticheat requirements.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "u4P9s6Lm",
+    "name": "Disable NVIDIA Telemetry Components",
+    "description": "This optimization disable NVIDIA telemetry components and driver helper files to reduce background activity and tracking.",
+    "section": "expert",
+    "order": 26,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This renames NVIDIA telemetry and container files. Some NVIDIA Broadcast, overlay, or driver helper features may stop working until reverted.",
+    "premium": true,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Experimental",
+      "Privacy"
+    ],
+    "checks": [
+      "CheckNVIDIA"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "ha5sft34",
+    "name": "Enable Classic Windows Photo Viewer",
+    "description": "Restores the classic Windows Photo Viewer so you can open images with the old, lightweight viewer again.",
+    "section": "expert",
+    "order": 32,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "9iomolwm",
+    "name": "Disable Browser Hardware Acceleration",
+    "description": "Stops your browser from using your graphics card. This can free up GPU power for your games, but will make browser-based games run slower.",
+    "section": "expert",
+    "order": 39,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "May free some GPU when a browser is open, however videos, browser games, and some sites can run worse. The browser may use more CPU, video may stutter, heavy WebGL or WebGPU content may fail.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "uycq83fy",
+    "name": "Disable OneDrive",
+    "description": "Turns off OneDrive. If OneDrive is syncing files while you're gaming, it can hurt performance, so it's often a good idea to disable it.",
+    "section": "expert",
+    "order": 59,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "OneDrive will be disabled and stop syncing, online only files will be unavailable. Do not enable this optimization if you use OneDrive.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "lZkyBm0w",
+    "name": "Disable Superfetch (Sysmain)",
+    "description": "Turns off the Superfetch service, which preloads apps into memory. Disabling it can help on older PCs or systems with an SSD that have high disk usage.",
+    "section": "expert",
+    "order": 63,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Some communities (Minecraft tournaments, PVP, etc) that require screen share verification may expect Superfetch to be on.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [
+      "CheckHDDPresent"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "iMXahycT",
+    "name": "Disable Windows Automatic Updates",
+    "description": "Gives you full control over when Windows updates are installed. It stops automatic downloads and reduces background network use.",
+    "section": "expert",
+    "order": 73,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "DM9dsxiF",
+    "name": "Disable Xbox",
+    "description": "Turns off Xbox-related features and services. If you don't use them, this can free up system resources.",
+    "section": "expert",
+    "order": 86,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Xbox services and the Xbox app will be disabled. You cannot sign in, install or update Game Pass titles, or use Game Bar. Some games like Minecraft Bedrock Edition, may not launch or may fail to sign in until you revert.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "8pIEhLlF",
+    "name": "Reduce Boot Menu Timeout",
+    "description": "Changes the operating system selection screen timeout from 30 seconds to 2 seconds. Pressing any arrow key will stop the countdown.",
+    "section": "expert",
+    "order": 131,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": [
+      "DQ1beeJb"
+    ]
+  },
+  {
+    "id": "P5L3Q8wN",
+    "name": "Disable Windows Security Questions",
+    "description": "This optimization disables local account password reset questions to reduce account recovery exposure.",
+    "section": "expert",
+    "order": 160,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This disables local account password reset questions. Make sure you have another way to recover or manage local accounts.",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "U2T5B8pX",
+    "name": "Bypass Windows 11 Checks",
+    "description": "This optimization allows Windows setup to bypass TPM, Secure Boot, CPU, RAM, and storage requirement checks.",
+    "section": "expert",
+    "order": 163,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "V5L3S8kH",
+    "name": "Harden Windows Security",
+    "description": "This optimization applies stricter Windows security policies for anonymous access, credentials, and legacy compatibility behavior.",
+    "section": "expert",
+    "order": 164,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This may block older network sharing, legacy access, or compatibility behavior. Use it only when stricter security is preferred.",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "gdid2026",
+    "name": "Reduce Device Tracking",
+    "description": "Limits Windows device activity tracking by disabling Connected Devices telemetry, blocking related Microsoft tracking endpoints, and clearing local Connected Devices cache.",
+    "section": "expert",
+    "order": 166,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Experimental",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "kX2f7A9M",
+    "name": "Redirect Web Searches to Default Browser",
+    "description": "This optimization stops Windows from forcing search results, Settings links, Widgets, and other system shortcuts to open in Microsoft Edge. Every link will now get cleaned of tracking parameters and handed off to your actual default browser.",
+    "section": "expert",
+    "order": 100000,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Experimental",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "eea0p7xz",
+    "name": "Unlock EU Privacy Mode",
+    "description": "This optimization spoofs your PC's Device Setup Region to the European Union, unlocking ~70 hidden Windows privacy policies that aren't normally accessible, such as disabling Bing/web results in Start menu search, reduced background telemetry and tracking and lets you uninstall apps like Edge.",
+    "section": "expert",
+    "order": 1000014,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Experimental",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "prgc3ohm",
+    "name": "Install Process Explorer Task Manager",
+    "description": "Replaces the default Task Manager with Process Explorer, a more advanced tool that gives you detailed performance information.",
+    "section": "advanced",
+    "order": 16,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "irsws4c4",
+    "name": "Install Enhanced Registry Editor",
+    "description": "Replaces the default Windows Registry Editor with a more powerful tool. This is for advanced users who need more features.",
+    "section": "advanced",
+    "order": 17,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "a6xuekjx",
+    "name": "Disable Windows Defender",
+    "description": "Turns off Windows Defender antivirus. We don't recommend this because it's a major security risk, but it can free up system resources.",
+    "section": "advanced",
+    "order": 22,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Although it improves CPU and RAM usage, real time protection will be off, your computer will no longer be protected by an anti-virus, Windows Security may show warnings. Proceed only if you have know what you're doing.",
+    "premium": true,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "6r5xk7sb",
+    "name": "Disable Windows Smartscreen",
+    "description": "Turns off Windows SmartScreen, which protects you from malicious websites and files. We don't recommend this due to the security risk, but it can improve performance.",
+    "section": "advanced",
+    "order": 23,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Removes reputation checks for apps, downloads, and websites. Explorer, Edge, and Store apps will not warn or block unknown files, security risk increases.",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "012p0r0x",
+    "name": "Disable VPN Support",
+    "description": "VPNs need services running in the background. Turning them off might improve performance if you don't use a VPN.",
+    "section": "advanced",
+    "order": 24,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "VPN connections will stop working, you will not be able to connect to work or school VPNs, and apps that rely on the Windows VPN stack may fail to connect until you revert.",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "GVENRCnG",
+    "name": "Disable Mitigations",
+    "description": "Turns off some of Windows' built-in security measures. This can improve performance but comes at a security cost.",
+    "section": "advanced",
+    "order": 33,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Reduces protection against exploits and kernel attacks. Some games or apps may refuse to run.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "segh0003",
+    "name": "Enable Modern Windows Memory Management",
+    "description": "This optimization enables the modern Windows memory allocator (Segment Heap). It is designed to improve memory efficiency and allocation behavior, which can reduce fragmentation and lower overhead in supported applications.",
+    "section": "advanced",
+    "order": 40,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This is an expert-level optimization. It changes how Windows manages memory and may cause compatibility issues with some games or apps, including launch failures or crashes.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "xvbucgf2",
+    "name": "Disable Fullscreen Optimization",
+    "description": "Turns off Windows' fullscreen optimizations. This feature is meant to help, but on some PCs or with certain games, it can cause problems. Test what works best for you.",
+    "section": "advanced",
+    "order": 46,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "HDnWSARJ",
+    "name": "Disable Large Send Offloads",
+    "description": "Large Send Offload (LSO) helps your network adapter process large amounts of data. Some older adapters don't handle it well, so disabling it can fix network issues.",
+    "section": "advanced",
+    "order": 49,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "This optimization is aimed towards poorly tuned and old network adapters. Large Send Offloads (if implemented properly) reduces CPU usage and is a good thing. ",
+    "premium": false,
+    "categories": [
+      "Network & Ping"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "0m4cgflh",
+    "name": "Disable User Account Control (UAC)",
+    "description": "Turns off the pop-up that asks for administrator permission. This is faster but a security risk. Only use this if you know how to avoid viruses.",
+    "section": "advanced",
+    "order": 67,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Turns off administrator consent prompts and gives apps full admin rights, which reduces security.",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "uuBdJmZg",
+    "name": "Disable User Choice Protection Driver (UCPD)",
+    "description": "Allows scripts and other apps to change your default browser and other settings. This is for advanced users who want more control over their system.",
+    "section": "advanced",
+    "order": 68,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Privacy & Security"
+    ],
+    "tags": [
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "2NCoz42m",
+    "name": "Disable Windows Boot Interface",
+    "description": "Hides the Windows startup screen with its logos and animations. Your PC will still take the same time to start, but it might feel slower without a progress bar.",
+    "section": "advanced",
+    "order": 74,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Use this only if you accept a blank boot screen. The tweak removes logos, loading effects, and status text. If the system scans or fixes drives, you may not see the notice. With no progress bar, boot may appear longer.",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking"
+    ],
+    "checks": [],
+    "depends_on": [
+      "vbz0p0ii"
+    ],
+    "incompatible_with": []
+  },
+  {
+    "id": "1crDlNK8",
+    "name": "Disable Driver Updates and Razer Auto-Install",
+    "description": "Stops Windows from downloading device-driver updates and blocks Razer devices from installing Razer software in the background. You choose which drivers and device software to install.",
+    "section": "advanced",
+    "order": 75,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Feature Breaking",
+      "Privacy"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "VbOudb5I",
+    "name": "Enable DLSS Indicator",
+    "description": "Shows an on-screen overlay to confirm if DLSS is running in your game. This is a useful tool for advanced users who want to check their settings.",
+    "section": "advanced",
+    "order": 89,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [
+      "CheckNVIDIA"
+    ],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "pwr_throt01",
+    "name": "Disable Windows Power Throttling",
+    "description": "Disables Windows Power Throttling so CPU frequencies and background/game threads are not throttled for power savings.",
+    "section": "recommended",
+    "order": 30,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "thm_throt01",
+    "name": "Disable Thermal Throttling & Enable Active Cooling",
+    "description": "Switches Windows processor cooling policy to Active Cooling, disables OS-level thermal/power throttling overrides, and turns off AMD thermal auto-throttling. Hardware BIOS PROCHOT safety remains active.",
+    "section": "expert",
+    "order": 167,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Disables OS-level passive thermal throttling and enforces Active Cooling (higher fan noise/power draw). Ensure your PC cooling is adequate; hardware BIOS PROCHOT remains active as a safety limit.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "cpu_park01",
+    "name": "Disable CPU Core Parking",
+    "description": "Sets the minimum active CPU cores to 100% on the active power plan so Windows never parks cores and introduces wake-up micro-stutter.",
+    "section": "intermediate",
+    "order": 163,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "cpu_boost01",
+    "name": "Set Processor Performance Boost to Aggressive",
+    "description": "Configures Windows Processor Performance Boost Mode to Aggressive on AC power to eliminate turbo clock ramp-up delay.",
+    "section": "intermediate",
+    "order": 164,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "gpu_mpo001",
+    "name": "Disable Multiplane Overlay (MPO)",
+    "description": "Disables Desktop Window Manager Multiplane Overlay to fix gaming micro-stutters, black screens, and alt-tab flickering on NVIDIA and AMD GPUs.",
+    "section": "intermediate",
+    "order": 165,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "mem_comp01",
+    "name": "Disable Windows Memory Compression",
+    "description": "Disables Windows Memory Compression (MMAgent) to reduce background CPU overhead when plenty of physical RAM is available.",
+    "section": "expert",
+    "order": 168,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Disabling Memory Compression can increase pagefile usage if your system runs low on RAM. Recommended for PCs with 16 GB+ RAM.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "tmr_res001",
+    "name": "Optimize Timer Resolution & Disable Dynamic Tick",
+    "description": "Enables global timer resolution requests and disables Windows dynamic timer ticking (useplatformtick / disabledynamictick) for more consistent frame pacing.",
+    "section": "expert",
+    "order": 169,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": true,
+    "acknowledgement_description": "Disabling dynamic tick increases power draw slightly on laptops because the system timer ticks continuously instead of idling.",
+    "premium": false,
+    "categories": [
+      "FPS & Latency"
+    ],
+    "tags": [
+      "Experimental"
+    ],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "fst_strt01",
+    "name": "Disable Fast Startup",
+    "description": "Turns off Windows Fast Startup (hybrid shutdown) so shutting down performs a true clean kernel shutdown.",
+    "section": "free",
+    "order": 162,
+    "is_restart": true,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Quality of Life"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  },
+  {
+    "id": "net_pwr001",
+    "name": "Disable Network Adapter Power Saving (EEE)",
+    "description": "Disables Energy Efficient Ethernet (EEE) and Windows NIC power-down behavior to prevent latency spikes and brief disconnects.",
+    "section": "intermediate",
+    "order": 166,
+    "is_restart": false,
+    "has_no_revert": false,
+    "force_revert_skip": false,
+    "show_acknowledgement": false,
+    "acknowledgement_description": "",
+    "premium": false,
+    "categories": [
+      "Network & Ping"
+    ],
+    "tags": [],
+    "checks": [],
+    "depends_on": [],
+    "incompatible_with": []
+  }
+]

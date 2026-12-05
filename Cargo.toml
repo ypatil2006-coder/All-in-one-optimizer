@@ -1,0 +1,18 @@
+[package]
+name = "hone-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Native Rust Windows PC optimization suite implementing all 89 Hone optimization settings with reversible state snapshots"
+
+[dependencies]
+eframe = "0.31"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+winreg = "0.55"
+chrono = { version = "0.4", features = ["serde"] }
+directories = "6.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
