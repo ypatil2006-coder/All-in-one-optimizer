@@ -2,6 +2,7 @@ mod catalog_view;
 mod ctt_view;
 mod home;
 mod presets_view;
+mod roadmap_view;
 mod safety_view;
 pub mod theme;
 
@@ -32,6 +33,7 @@ pub const DEFAULT_HIDE_UNSUPPORTED: bool = true;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavTab {
     Home,
+    Roadmap,
     Presets,
     Optimizations,
     CttTools,
@@ -179,10 +181,24 @@ impl HoneApp {
             if !bypass_modals {
                 let needs_adv = matches!(opt.section, Section::Expert | Section::Advanced)
                     && !self.state.advanced_warning_acknowledged;
-                let needs_ack = opt.show_acknowledgement && !opt.acknowledgement_description.is_empty();
+                let update_lock_warn = crate::guide::should_warn_before_update_lock(
+                    &opt.id,
+                    &self.caps,
+                    &self.state.completed_guide_steps,
+                );
+                let needs_ack = (opt.show_acknowledgement && !opt.acknowledgement_description.is_empty())
+                    || update_lock_warn.is_some();
                 if needs_adv || needs_ack {
+                    let mut modal_opt = opt.clone();
+                    if let Some(w) = update_lock_warn {
+                        if modal_opt.acknowledgement_description.is_empty() {
+                            modal_opt.acknowledgement_description = w.to_string();
+                        } else {
+                            modal_opt.acknowledgement_description = format!("{w}\n\n{}", modal_opt.acknowledgement_description);
+                        }
+                    }
                     self.pending_modal = Some(PendingModal {
-                        opt,
+                        opt: modal_opt,
                         needs_advanced_warning: needs_adv,
                         needs_acknowledgement: needs_ack,
                     });
@@ -338,7 +354,11 @@ impl HoneApp {
                         result,
                     } => match result {
                         Ok(res) => {
-                            if opt_id == WINDOWS_RESET_ID && is_apply {
+                            if let Some(step_id) = opt_id.strip_prefix("qa_") {
+                                if !res.dry_run {
+                                    self.state.completed_guide_steps.insert(step_id.to_string());
+                                }
+                            } else if opt_id == WINDOWS_RESET_ID && is_apply {
                                 if !res.dry_run {
                                     self.state.applied_ids.clear();
                                     self.state.pending_restart_ids.insert(opt_id.clone());
@@ -505,6 +525,7 @@ impl eframe::App for HoneApp {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 8.0);
                 for (tab, label) in [
                     (NavTab::Home, "Home & Guided Setup"),
+                    (NavTab::Roadmap, "Setup Roadmap (6)"),
                     (NavTab::Presets, "Presets (Basic / Max)"),
                     (NavTab::Optimizations, "All Optimizations"),
                     (NavTab::CttTools, "CTT WinUtil (69)"),
@@ -585,6 +606,7 @@ impl eframe::App for HoneApp {
             )
             .show(ctx, |ui| match self.active_tab {
                 NavTab::Home => self.render_home(ctx, ui),
+                NavTab::Roadmap => self.render_roadmap(ctx, ui),
                 NavTab::Presets => self.render_presets(ctx, ui),
                 NavTab::Optimizations => self.render_optimizations(ctx, ui),
                 NavTab::CttTools => self.render_ctt_tools(ctx, ui),
