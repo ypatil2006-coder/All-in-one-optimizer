@@ -1,7 +1,8 @@
-use crate::engine::ctt::launch_official_ctt_winutil;
+use crate::engine::ctt::{launch_official_ctt_winutil, snapshot_id_for_ctt};
 use crate::engine::reset::{reset_def, reset_windows_to_stock_defaults};
 use crate::engine::{apply_optimization, revert_optimization};
-use crate::model::{load_catalog, OptimizationDef, SystemCapabilities};
+use crate::guide::{checklist_for_phase, phase_completion, GUIDE_PHASES};
+use crate::model::{load_catalog, AppState, OptimizationDef, SystemCapabilities};
 use crate::presets::{apply_preset_batch, find_builtin_preset, revert_preset_batch};
 use crate::snapshot::SnapshotStore;
 use serde::Serialize;
@@ -10,6 +11,7 @@ use serde::Serialize;
 pub enum CliCommand {
     Help,
     Status { json: bool },
+    Guide { json: bool },
     List { json: bool, section: Option<String> },
     Apply { target: String, dry_run: bool, yes: bool, json: bool },
     Revert { target: String, dry_run: bool, json: bool },
@@ -27,6 +29,7 @@ pub fn has_cli_command(args: &[String]) -> bool {
             "--help"
                 | "-h"
                 | "--status"
+                | "--guide"
                 | "--list"
                 | "--apply"
                 | "--revert"
@@ -49,6 +52,7 @@ pub fn parse_cli(args: &[String]) -> Result<CliCommand, String> {
         match args[i].as_str() {
             "--help" | "-h" => return Ok(CliCommand::Help),
             "--status" => return Ok(CliCommand::Status { json }),
+            "--guide" => return Ok(CliCommand::Guide { json }),
             "--launch-ctt" => return Ok(CliCommand::LaunchCtt),
             "--apply-preset" => {
                 let name = args
@@ -134,6 +138,91 @@ struct ListEntry<'a> {
     description: &'a str,
 }
 
+#[derive(Serialize)]
+pub struct GuideChecklistReport {
+    pub id: String,
+    pub title: String,
+    pub completed: bool,
+}
+
+#[derive(Serialize)]
+pub struct GuideTweakReport {
+    pub id: &'static str,
+    pub name: String,
+    pub tier: &'static str,
+    pub active: bool,
+    pub supported: bool,
+}
+
+#[derive(Serialize)]
+pub struct GuidePhaseReport {
+    pub step: usize,
+    pub title: &'static str,
+    pub risk: &'static str,
+    pub subtitle: &'static str,
+    pub completed: usize,
+    pub total: usize,
+    pub checklist: Vec<GuideChecklistReport>,
+    pub tweaks: Vec<GuideTweakReport>,
+}
+
+pub fn build_guide_report(
+    catalog: &[OptimizationDef],
+    caps: &SystemCapabilities,
+    state: &AppState,
+) -> Vec<GuidePhaseReport> {
+    GUIDE_PHASES
+        .iter()
+        .map(|phase| {
+            let (completed, total) = phase_completion(
+                phase,
+                catalog,
+                caps,
+                &state.applied_ids,
+                &state.completed_guide_steps,
+            );
+            let checklist = checklist_for_phase(phase.key, caps)
+                .into_iter()
+                .map(|item| {
+                    let done = item
+                        .ctt_tweak_id
+                        .map(|cid| state.applied_ids.contains(&snapshot_id_for_ctt(cid)))
+                        .unwrap_or(false)
+                        || state.completed_guide_steps.contains(&item.id);
+                    GuideChecklistReport {
+                        id: item.id,
+                        title: item.title,
+                        completed: done,
+                    }
+                })
+                .collect();
+            let tweaks = phase
+                .tweak_entries
+                .iter()
+                .filter_map(|entry| {
+                    catalog.iter().find(|o| o.id == entry.id).map(|opt| GuideTweakReport {
+                        id: entry.id,
+                        name: opt.name.clone(),
+                        tier: entry.tier_label,
+                        active: state.applied_ids.contains(entry.id),
+                        supported: caps.supports_optimization(opt),
+                    })
+                })
+                .collect();
+            GuidePhaseReport {
+                step: phase.step_number,
+                title: phase.title,
+                risk: phase.risk.label(),
+                subtitle: phase.subtitle,
+                completed,
+                total,
+                checklist,
+                tweaks,
+            }
+        })
+        .collect()
+}
+
 pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
     let catalog = load_catalog();
     let store = SnapshotStore::new();
@@ -146,6 +235,7 @@ pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
                 Usage:\n  \
                   hone-rs.exe                          Launch desktop GUI (always opens as Administrator)\n  \
                   hone-rs.exe --status [--json]        Show system capabilities & active tweaks\n  \
+                  hone-rs.exe --guide [--json]         Show 6-step fresh-Windows optimization guide & progress\n  \
                   hone-rs.exe --list [--section S] [--json]\n  \
                   hone-rs.exe --apply <ID|NAME> [--yes] [--dry-run] [--json]\n  \
                   hone-rs.exe --revert <ID|NAME> [--dry-run] [--json]\n  \
@@ -177,6 +267,30 @@ pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
                 println!("Administrator: {}", caps.is_admin);
                 println!("Active optimizations: {} / {}", state.applied_ids.len(), catalog.len());
                 println!("Pending restart: {}", state.pending_restart_ids.len());
+            }
+            0
+        }
+        CliCommand::Guide { json } => {
+            let report = build_guide_report(&catalog, caps, &state);
+            if json {
+                println!("{}", serde_json::to_string_pretty(&report).unwrap());
+            } else {
+                println!("Fresh Windows Gaming Setup Guide ({})", caps.os_display);
+                for phase in report {
+                    println!(
+                        "\nStep {}: {} [{}] ({}/{})",
+                        phase.step, phase.title, phase.risk, phase.completed, phase.total
+                    );
+                    println!("  {}", phase.subtitle);
+                    for item in phase.checklist {
+                        let mark = if item.completed { "[x]" } else { "[ ]" };
+                        println!("  {mark} {}", item.title);
+                    }
+                    for t in phase.tweaks.into_iter().filter(|t| t.supported) {
+                        let mark = if t.active { "[ON ]" } else { "[OFF]" };
+                        println!("  {mark} {:10} | {} | {}", t.id, t.tier, t.name);
+                    }
+                }
             }
             0
         }
@@ -487,5 +601,26 @@ mod tests {
             }
         );
         assert_eq!(parse_cli(&["--launch-ctt".into()]).unwrap(), CliCommand::LaunchCtt);
+    }
+
+    #[test]
+    fn cli_parses_guide_and_builds_ordered_report() {
+        let args: Vec<String> = vec!["--guide".into(), "--json".into()];
+        assert!(has_cli_command(&args));
+        assert_eq!(parse_cli(&args).unwrap(), CliCommand::Guide { json: true });
+
+        let cat = load_catalog();
+        let caps = SystemCapabilities {
+            has_amd: true,
+            is_win11: true,
+            ..Default::default()
+        };
+        let state = crate::model::AppState::default();
+        let report = build_guide_report(&cat, &caps, &state);
+        assert_eq!(report.len(), 6);
+        assert_eq!(report[0].step, 1);
+        assert_eq!(report[1].step, 2);
+        assert!(report[1].checklist.iter().any(|c| c.id == "driver_gpu_amd"));
+        assert_eq!(report[5].step, 6);
     }
 }
