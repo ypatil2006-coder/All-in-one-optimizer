@@ -1,7 +1,7 @@
 use crate::engine::ctt::{launch_official_ctt_winutil, snapshot_id_for_ctt};
 use crate::engine::reset::{reset_def, reset_windows_to_stock_defaults};
 use crate::engine::{apply_optimization, revert_optimization};
-use crate::guide::{checklist_for_phase, phase_completion, GUIDE_PHASES};
+use crate::guide::{checklist_for_phase, phase_completion, should_warn_before_update_lock, GUIDE_PHASES};
 use crate::model::{load_catalog, AppState, OptimizationDef, SystemCapabilities};
 use crate::presets::{apply_preset_batch, find_builtin_preset, revert_preset_batch};
 use crate::snapshot::SnapshotStore;
@@ -223,6 +223,28 @@ pub fn build_guide_report(
         .collect()
 }
 
+pub fn cli_apply_precheck(
+    opt: &OptimizationDef,
+    caps: &SystemCapabilities,
+    state: &AppState,
+    dry_run: bool,
+    yes: bool,
+) -> Result<Option<&'static str>, String> {
+    if opt.show_acknowledgement && !yes && !dry_run {
+        return Err(format!(
+            "Acknowledgement required for '{}': {}\nPass --yes to confirm.",
+            opt.name, opt.acknowledgement_description
+        ));
+    }
+    let pre_warn = should_warn_before_update_lock(&opt.id, caps, &state.completed_guide_steps);
+    if let Some(warn) = pre_warn {
+        if !yes && !dry_run {
+            return Err(format!("{warn}\nPass --yes to override and apply anyway."));
+        }
+    }
+    Ok(pre_warn)
+}
+
 pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
     let catalog = load_catalog();
     let store = SnapshotStore::new();
@@ -333,12 +355,13 @@ pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
                 eprintln!("Optimization not found: {target}");
                 return 1;
             };
-            if opt.show_acknowledgement && !yes && !dry_run {
-                eprintln!(
-                    "Acknowledgement required for '{}': {}\nPass --yes to confirm.",
-                    opt.name, opt.acknowledgement_description
-                );
-                return 1;
+            match cli_apply_precheck(opt, caps, &state, dry_run, yes) {
+                Ok(Some(warn)) => eprintln!("Warning: {warn}"),
+                Ok(None) => {}
+                Err(msg) => {
+                    eprintln!("{msg}");
+                    return 1;
+                }
             }
             match apply_optimization(opt, &catalog, &state.applied_ids, caps, &store, dry_run) {
                 Ok(res) => {
@@ -622,5 +645,21 @@ mod tests {
         assert_eq!(report[1].step, 2);
         assert!(report[1].checklist.iter().any(|c| c.id == "driver_gpu_amd"));
         assert_eq!(report[5].step, 6);
+    }
+
+    #[test]
+    fn cli_apply_blocks_update_lock_without_yes_when_drivers_incomplete() {
+        let cat = load_catalog();
+        let opt = find_optimization(&cat, "iMXahycT").unwrap();
+        let caps = SystemCapabilities {
+            has_nvidia: true,
+            ..Default::default()
+        };
+        let state = AppState::default();
+
+        let err = cli_apply_precheck(opt, &caps, &state, false, false).unwrap_err();
+        assert!(err.contains("Phase 2"));
+        assert!(cli_apply_precheck(opt, &caps, &state, false, true).unwrap().is_some());
+        assert!(cli_apply_precheck(opt, &caps, &state, true, false).unwrap().is_some());
     }
 }

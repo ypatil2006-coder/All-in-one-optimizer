@@ -45,6 +45,7 @@ struct PendingModal {
     opt: OptimizationDef,
     needs_advanced_warning: bool,
     needs_acknowledgement: bool,
+    pre_driver_warning: Option<&'static str>,
 }
 
 enum WorkerOutcome {
@@ -66,6 +67,12 @@ enum WorkerOutcome {
         label: String,
         applied_ids: Vec<String>,
         errors: Vec<String>,
+    },
+    QuickAction {
+        step_id: String,
+        auto_complete: bool,
+        dry_run: bool,
+        result: Result<String, String>,
     },
 }
 
@@ -180,15 +187,8 @@ impl HoneApp {
                 return;
             }
             if !bypass_modals {
-                let needs_adv = matches!(opt.section, Section::Expert | Section::Advanced)
-                    && !self.state.advanced_warning_acknowledged;
-                let needs_ack = opt.show_acknowledgement && !opt.acknowledgement_description.is_empty();
-                if needs_adv || needs_ack {
-                    self.pending_modal = Some(PendingModal {
-                        opt,
-                        needs_advanced_warning: needs_adv,
-                        needs_acknowledgement: needs_ack,
-                    });
+                if let Some(modal) = build_pending_modal(&opt, &self.caps, &self.state) {
+                    self.pending_modal = Some(modal);
                     return;
                 }
             }
@@ -424,6 +424,25 @@ impl HoneApp {
                         self.push_log(msg.clone());
                         self.banner_message = Some((msg, !errors.is_empty()));
                     }
+                    WorkerOutcome::QuickAction {
+                        step_id,
+                        auto_complete,
+                        dry_run,
+                        result,
+                    } => match result {
+                        Ok(msg) => {
+                            if auto_complete && !dry_run {
+                                self.state.completed_guide_steps.insert(step_id);
+                                let _ = self.store.save_state(&self.state);
+                            }
+                            self.push_log(msg.clone());
+                            self.banner_message = Some((msg, false));
+                        }
+                        Err(err) => {
+                            self.push_log(format!("Guide action error: {err}"));
+                            self.banner_message = Some((err, true));
+                        }
+                    },
                 }
             }
         }
@@ -620,6 +639,10 @@ impl eframe::App for HoneApp {
                         );
                         ui.add_space(6.0);
                     }
+                    if let Some(pre_warn) = modal.pre_driver_warning {
+                        ui.label(RichText::new(pre_warn).color(Color32::from_rgb(251, 191, 36)));
+                        ui.add_space(6.0);
+                    }
                     if modal.needs_acknowledgement {
                         ui.label(RichText::new(&modal.opt.acknowledgement_description).color(Color32::from_rgb(226, 232, 240)));
                         ui.add_space(8.0);
@@ -783,6 +806,9 @@ impl HoneApp {
                                     });
                                     ui.add_space(3.0);
                                     ui.label(RichText::new(&opt.description).size(12.5).color(Color32::from_rgb(203, 213, 225)));
+                                    if let Some(warn) = should_warn_before_update_lock(&opt.id, &self.caps, &self.state.completed_guide_steps) {
+                                        ui.label(RichText::new(warn).size(11.5).color(Color32::from_rgb(251, 191, 36)));
+                                    }
                                 });
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1520,15 +1546,21 @@ impl HoneApp {
                                     }
                                 }
                                 if let Some(qa) = &item.quick_action {
-                                    let btn_lbl = match qa {
-                                        GuideQuickAction::ExportBaselineBackup => "Export Backup JSON",
-                                        GuideQuickAction::CreateRestorePoint => "Create Restore Point",
-                                        GuideQuickAction::OpenWindowsUpdate => "Open Windows Update",
-                                        GuideQuickAction::OpenDeviceManager => "Open Device Manager",
-                                        GuideQuickAction::OpenSystemProtection => "System Protection",
-                                        GuideQuickAction::OpenUrl(_) => "Open Driver Page",
+                                    let qa_busy = self.in_flight_id.as_deref() == Some(item.id.as_str());
+                                    let btn_lbl = if qa_busy {
+                                        "Working..."
+                                    } else {
+                                        match qa {
+                                            GuideQuickAction::ExportBaselineBackup => "Export Backup JSON",
+                                            GuideQuickAction::CreateRestorePoint => "Create Restore Point",
+                                            GuideQuickAction::OpenWindowsUpdate => "Open Windows Update",
+                                            GuideQuickAction::OpenDeviceManager => "Open Device Manager",
+                                            GuideQuickAction::OpenSystemProtection => "System Protection",
+                                            GuideQuickAction::OpenUrl(_) => "Open Driver Page",
+                                        }
                                     };
-                                    if ui.button(btn_lbl).clicked() {
+                                    let enabled = !qa.runs_in_background() || self.in_flight_id.is_none();
+                                    if ui.add_enabled(enabled, egui::Button::new(btn_lbl)).clicked() {
                                         run_quick_action = Some((item.id.clone(), qa.clone()));
                                     }
                                 }
@@ -1639,18 +1671,41 @@ impl HoneApp {
         });
 
         if let Some((step_id, qa)) = run_quick_action {
-            match execute_quick_action(&qa, &self.store, &self.state, self.state.dry_run_mode) {
-                Ok(msg) => {
-                    if !self.state.dry_run_mode {
-                        self.state.completed_guide_steps.insert(step_id);
-                        state_dirty = true;
-                    }
-                    self.push_log(msg.clone());
-                    self.banner_message = Some((msg, false));
+            let auto_complete = qa.auto_completes_step();
+            let dry_run = self.state.dry_run_mode;
+            if qa.runs_in_background() {
+                if self.in_flight_id.is_none() {
+                    self.in_flight_id = Some(step_id.clone());
+                    let store = Arc::clone(&self.store);
+                    let state_snapshot = self.state.clone();
+                    let ctx_clone = ctx.clone();
+                    let (tx, rx) = mpsc::channel();
+                    self.worker_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let result = execute_quick_action(&qa, &store, &state_snapshot, dry_run);
+                        let _ = tx.send(WorkerOutcome::QuickAction {
+                            step_id,
+                            auto_complete,
+                            dry_run,
+                            result,
+                        });
+                        ctx_clone.request_repaint();
+                    });
                 }
-                Err(err) => {
-                    self.push_log(format!("Guide action error: {err}"));
-                    self.banner_message = Some((err, true));
+            } else {
+                match execute_quick_action(&qa, &self.store, &self.state, dry_run) {
+                    Ok(msg) => {
+                        if auto_complete && !dry_run {
+                            self.state.completed_guide_steps.insert(step_id);
+                            state_dirty = true;
+                        }
+                        self.push_log(msg.clone());
+                        self.banner_message = Some((msg, false));
+                    }
+                    Err(err) => {
+                        self.push_log(format!("Guide action error: {err}"));
+                        self.banner_message = Some((err, true));
+                    }
                 }
             }
         }
@@ -1663,6 +1718,27 @@ impl HoneApp {
         } else if let Some(tweak) = toggle_ctt {
             self.start_ctt_toggle(ctx, tweak);
         }
+    }
+}
+
+fn build_pending_modal(
+    opt: &OptimizationDef,
+    caps: &SystemCapabilities,
+    state: &AppState,
+) -> Option<PendingModal> {
+    let needs_adv =
+        matches!(opt.section, Section::Expert | Section::Advanced) && !state.advanced_warning_acknowledged;
+    let needs_ack = opt.show_acknowledgement && !opt.acknowledgement_description.is_empty();
+    let pre_driver_warning = should_warn_before_update_lock(&opt.id, caps, &state.completed_guide_steps);
+    if needs_adv || needs_ack || pre_driver_warning.is_some() {
+        Some(PendingModal {
+            opt: opt.clone(),
+            needs_advanced_warning: needs_adv,
+            needs_acknowledgement: needs_ack,
+            pre_driver_warning,
+        })
+    } else {
+        None
     }
 }
 
@@ -1890,5 +1966,29 @@ mod tests {
         assert!(!p4_ids.contains(&"ehOxENN4"));
 
         assert!(phase_batch_tweak_ids(&crate::guide::GUIDE_PHASES[5], &cat, &caps, &applied).is_empty());
+    }
+
+    #[test]
+    fn modal_gate_triggers_on_pre_driver_warning_even_after_advanced_ack() {
+        let cat = load_catalog();
+        let opt = cat.iter().find(|o| o.id == "iMXahycT").unwrap();
+        let caps = SystemCapabilities {
+            has_nvidia: true,
+            is_win11: true,
+            ..Default::default()
+        };
+        let mut state = AppState {
+            advanced_warning_acknowledged: true,
+            ..Default::default()
+        };
+
+        let modal = build_pending_modal(opt, &caps, &state).unwrap();
+        assert!(!modal.needs_advanced_warning);
+        assert!(modal.pre_driver_warning.is_some());
+
+        for item in crate::guide::checklist_for_phase(crate::guide::GuidePhaseKey::DriversSetup, &caps) {
+            state.completed_guide_steps.insert(item.id);
+        }
+        assert!(build_pending_modal(opt, &caps, &state).is_none());
     }
 }

@@ -45,6 +45,19 @@ pub enum GuideQuickAction {
     OpenUrl(&'static str),
 }
 
+impl GuideQuickAction {
+    pub fn auto_completes_step(&self) -> bool {
+        matches!(
+            self,
+            GuideQuickAction::ExportBaselineBackup | GuideQuickAction::CreateRestorePoint
+        )
+    }
+
+    pub fn runs_in_background(&self) -> bool {
+        matches!(self, GuideQuickAction::CreateRestorePoint)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct GuideChecklistItem {
     pub id: String,
@@ -278,9 +291,9 @@ pub fn checklist_for_phase(key: GuidePhaseKey, caps: &SystemCapabilities) -> Vec
             GuideChecklistItem {
                 id: "safety_restore_point".into(),
                 title: "Create a Windows System Restore Point".into(),
-                detail: "Ensure System Protection is enabled on C: and record a pre-optimization Windows restore point.".into(),
+                detail: "Enables System Protection on the OS drive and records a pre-optimization Windows restore point.".into(),
                 quick_action: Some(GuideQuickAction::CreateRestorePoint),
-                ctt_tweak_id: Some("WPFTweaksRestorePoint"),
+                ctt_tweak_id: None,
             },
             GuideChecklistItem {
                 id: "safety_system_protection".into(),
@@ -477,7 +490,7 @@ pub fn quick_action_command(action: &GuideQuickAction) -> Option<QuickActionComm
                 "-NoProfile",
                 "-NonInteractive",
                 "-Command",
-                "Checkpoint-Computer -Description 'Hone-RS Pre-Optimization' -RestorePointType 'MODIFY_SETTINGS'",
+                "$ErrorActionPreference = 'Stop'; Enable-ComputerRestore -Drive \"$env:SystemDrive\\\"; Checkpoint-Computer -Description 'Hone-RS Pre-Optimization' -RestorePointType 'MODIFY_SETTINGS'",
             ],
             description: "Create Windows System Restore Point",
         }),
@@ -642,5 +655,28 @@ mod tests {
         assert!(backup_msg.contains("Exported baseline backup"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn launcher_quick_actions_do_not_auto_complete_steps() {
+        assert!(GuideQuickAction::ExportBaselineBackup.auto_completes_step());
+        assert!(GuideQuickAction::CreateRestorePoint.auto_completes_step());
+        assert!(!GuideQuickAction::OpenWindowsUpdate.auto_completes_step());
+        assert!(!GuideQuickAction::OpenDeviceManager.auto_completes_step());
+        assert!(!GuideQuickAction::OpenSystemProtection.auto_completes_step());
+        assert!(!GuideQuickAction::OpenUrl("https://www.nvidia.com/Download/index.aspx").auto_completes_step());
+    }
+
+    #[test]
+    fn create_restore_point_uses_stop_error_action_and_single_card_action() {
+        let cmd = quick_action_command(&GuideQuickAction::CreateRestorePoint).unwrap();
+        let script = cmd.args.last().unwrap();
+        assert!(script.contains("$ErrorActionPreference = 'Stop';"));
+        assert!(GuideQuickAction::CreateRestorePoint.runs_in_background());
+        assert!(!GuideQuickAction::OpenDeviceManager.runs_in_background());
+
+        let phase1 = checklist_for_phase(GuidePhaseKey::SafetyBackup, &SystemCapabilities::default());
+        let rp = phase1.iter().find(|i| i.id == "safety_restore_point").unwrap();
+        assert!(rp.ctt_tweak_id.is_none());
     }
 }
