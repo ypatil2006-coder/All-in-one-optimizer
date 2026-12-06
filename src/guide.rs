@@ -1,6 +1,10 @@
+use crate::checks::CREATE_NO_WINDOW;
 use crate::engine::ctt::snapshot_id_for_ctt;
-use crate::model::{OptimizationDef, SystemCapabilities};
+use crate::model::{AppState, OptimizationDef, SystemCapabilities};
+use crate::snapshot::SnapshotStore;
 use std::collections::HashSet;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuidePhaseKey {
@@ -438,6 +442,101 @@ pub fn phase_completion(
     (done, total)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickActionCommand {
+    pub program: &'static str,
+    pub args: Vec<&'static str>,
+    pub description: &'static str,
+}
+
+pub fn quick_action_command(action: &GuideQuickAction) -> Option<QuickActionCommand> {
+    match action {
+        GuideQuickAction::OpenWindowsUpdate => Some(QuickActionCommand {
+            program: "explorer.exe",
+            args: vec!["ms-settings:windowsupdate"],
+            description: "Open Windows Update settings",
+        }),
+        GuideQuickAction::OpenDeviceManager => Some(QuickActionCommand {
+            program: "mmc.exe",
+            args: vec!["devmgmt.msc"],
+            description: "Open Device Manager",
+        }),
+        GuideQuickAction::OpenSystemProtection => Some(QuickActionCommand {
+            program: "SystemPropertiesProtection.exe",
+            args: Vec::new(),
+            description: "Open System Protection settings",
+        }),
+        GuideQuickAction::OpenUrl(url) if url.starts_with("https://") => Some(QuickActionCommand {
+            program: "explorer.exe",
+            args: vec![url],
+            description: "Open official driver download page",
+        }),
+        GuideQuickAction::CreateRestorePoint => Some(QuickActionCommand {
+            program: "powershell.exe",
+            args: vec![
+                "-NoProfile",
+                "-NonInteractive",
+                "-Command",
+                "Checkpoint-Computer -Description 'Hone-RS Pre-Optimization' -RestorePointType 'MODIFY_SETTINGS'",
+            ],
+            description: "Create Windows System Restore Point",
+        }),
+        GuideQuickAction::ExportBaselineBackup | GuideQuickAction::OpenUrl(_) => None,
+    }
+}
+
+pub fn execute_quick_action(
+    action: &GuideQuickAction,
+    store: &SnapshotStore,
+    state: &AppState,
+    dry_run: bool,
+) -> Result<String, String> {
+    if matches!(action, GuideQuickAction::ExportBaselineBackup) {
+        if dry_run {
+            return Ok(format!(
+                "DRY-RUN: Would export baseline backup JSON under {}",
+                store.data_dir().display()
+            ));
+        }
+        let path = store.export_full_backup(state)?;
+        return Ok(format!("Exported baseline backup to {}", path.display()));
+    }
+
+    let cmd = quick_action_command(action)
+        .ok_or_else(|| "Unsupported or unsafe quick action URL.".to_string())?;
+
+    if dry_run {
+        return Ok(format!(
+            "DRY-RUN: Would run {} {}",
+            cmd.program,
+            cmd.args.join(" ")
+        ));
+    }
+
+    if matches!(action, GuideQuickAction::CreateRestorePoint) {
+        let out = Command::new(cmd.program)
+            .args(&cmd.args)
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("Failed to launch {}: {}", cmd.program, e))?;
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            return Err(if stderr.is_empty() {
+                "Restore point creation failed (ensure System Protection is enabled on C:\\ and run as Admin).".into()
+            } else {
+                format!("Restore point creation failed: {stderr}")
+            });
+        }
+        return Ok("Created Windows System Restore Point ('Hone-RS Pre-Optimization').".into());
+    }
+
+    Command::new(cmd.program)
+        .args(&cmd.args)
+        .spawn()
+        .map_err(|e| format!("Failed to launch {}: {}", cmd.program, e))?;
+    Ok(format!("Launched {}", cmd.description))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -503,5 +602,45 @@ mod tests {
         assert!(drivers_phase_completed(&dual_gpu, &done));
         assert!(should_warn_before_update_lock("iMXahycT", &dual_gpu, &done).is_none());
         assert_eq!(clamp_guide_phase(99), GUIDE_PHASES.len() - 1);
+    }
+
+    #[test]
+    fn quick_actions_resolve_safe_commands_and_respect_dry_run() {
+        assert_eq!(
+            quick_action_command(&GuideQuickAction::OpenWindowsUpdate)
+                .unwrap()
+                .program,
+            "explorer.exe"
+        );
+        assert_eq!(
+            quick_action_command(&GuideQuickAction::OpenDeviceManager)
+                .unwrap()
+                .args,
+            vec!["devmgmt.msc"]
+        );
+        assert_eq!(
+            quick_action_command(&GuideQuickAction::OpenSystemProtection)
+                .unwrap()
+                .program,
+            "SystemPropertiesProtection.exe"
+        );
+        assert!(quick_action_command(&GuideQuickAction::ExportBaselineBackup).is_none());
+
+        let tmp = std::env::temp_dir().join(format!("hone_rs_guide_qa_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let store = SnapshotStore::with_dir(tmp.clone());
+        let state = AppState::default();
+
+        let dry_msg =
+            execute_quick_action(&GuideQuickAction::OpenDeviceManager, &store, &state, true)
+                .unwrap();
+        assert!(dry_msg.contains("DRY-RUN"));
+
+        let backup_msg =
+            execute_quick_action(&GuideQuickAction::ExportBaselineBackup, &store, &state, false)
+                .unwrap();
+        assert!(backup_msg.contains("Exported baseline backup"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
