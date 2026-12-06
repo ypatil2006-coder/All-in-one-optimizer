@@ -129,6 +129,10 @@ pub struct AppState {
     pub dry_run_mode: bool,
     pub advanced_warning_acknowledged: bool,
     pub saved_presets: Vec<UserPreset>,
+    #[serde(default)]
+    pub completed_guide_steps: HashSet<String>,
+    #[serde(default)]
+    pub active_guide_phase: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -197,5 +201,29 @@ mod tests {
         let amd_opt = cat.iter().find(|o| o.id == "ehOxENN4").unwrap();
         assert!(!win11_nv.supports_optimization(amd_opt));
         assert_eq!(win11_nv.check_summary(&amd_opt.checks), vec![("AMD GPU", false)]);
+    }
+
+    #[test]
+    fn app_state_deserializes_legacy_json_and_persists_guide_progress() {
+        let legacy_json = r#"{
+            "applied_ids": ["5Q8oOtIH"],
+            "pending_restart_ids": [],
+            "dry_run_mode": true,
+            "advanced_warning_acknowledged": false,
+            "saved_presets": []
+        }"#;
+        let legacy: AppState = serde_json::from_str(legacy_json).unwrap();
+        assert!(legacy.applied_ids.contains("5Q8oOtIH"));
+        assert!(legacy.dry_run_mode);
+        assert!(legacy.completed_guide_steps.is_empty());
+        assert_eq!(legacy.active_guide_phase, 0);
+
+        let mut updated = legacy;
+        updated.completed_guide_steps.insert("driver_gpu_nvidia".to_string());
+        updated.active_guide_phase = 2;
+        let serialized = serde_json::to_string(&updated).unwrap();
+        let roundtrip: AppState = serde_json::from_str(&serialized).unwrap();
+        assert!(roundtrip.completed_guide_steps.contains("driver_gpu_nvidia"));
+        assert_eq!(roundtrip.active_guide_phase, 2);
     }
 }

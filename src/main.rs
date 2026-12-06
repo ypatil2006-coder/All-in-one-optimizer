@@ -3,6 +3,7 @@
 mod checks;
 mod cli;
 mod engine;
+mod guide;
 mod model;
 mod presets;
 mod snapshot;

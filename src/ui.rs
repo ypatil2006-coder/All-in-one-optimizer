@@ -6,6 +6,11 @@ use crate::engine::ctt::{
 use crate::engine::executor::{DynAction, OpAction, TweakResult};
 use crate::engine::reset::{reset_def, reset_windows_to_stock_defaults, WINDOWS_RESET_ID};
 use crate::engine::{actions_for_id, apply_optimization, check_apply_preconditions, revert_optimization};
+use crate::guide::{
+    checklist_for_phase, clamp_guide_phase, drivers_phase_completed, execute_quick_action,
+    phase_completion, should_warn_before_update_lock, GuidePhaseDef, GuidePhaseKey,
+    GuideQuickAction, GuideRiskLevel, GUIDE_PHASES,
+};
 use crate::model::{load_catalog, AppState, OptimizationDef, Section, SystemCapabilities, UserPreset};
 use crate::presets::{apply_preset_batch, revert_preset_batch, BatchResult, BUILTIN_PRESETS};
 use crate::snapshot::{OptimizationSnapshot, SnapshotStore};
@@ -19,6 +24,7 @@ pub const DEFAULT_HIDE_UNSUPPORTED: bool = true;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NavTab {
+    Guide,
     Optimizations,
     Presets,
     CttTools,
@@ -39,6 +45,7 @@ struct PendingModal {
     opt: OptimizationDef,
     needs_advanced_warning: bool,
     needs_acknowledgement: bool,
+    pre_driver_warning: Option<&'static str>,
 }
 
 enum WorkerOutcome {
@@ -60,6 +67,12 @@ enum WorkerOutcome {
         label: String,
         applied_ids: Vec<String>,
         errors: Vec<String>,
+    },
+    QuickAction {
+        step_id: String,
+        auto_complete: bool,
+        dry_run: bool,
+        result: Result<String, String>,
     },
 }
 
@@ -113,6 +126,7 @@ impl HoneApp {
             if caps.is_admin { "Yes" } else { "No" }
         ));
 
+        let initial_tab = default_initial_tab(&state);
         Self {
             catalog,
             ctt_tweaks,
@@ -121,7 +135,7 @@ impl HoneApp {
             store,
             state,
             snapshots,
-            active_tab: NavTab::Optimizations,
+            active_tab: initial_tab,
             selected_section: None,
             selected_categories: HashSet::new(),
             state_filter: StateFilter::All,
@@ -173,15 +187,8 @@ impl HoneApp {
                 return;
             }
             if !bypass_modals {
-                let needs_adv = matches!(opt.section, Section::Expert | Section::Advanced)
-                    && !self.state.advanced_warning_acknowledged;
-                let needs_ack = opt.show_acknowledgement && !opt.acknowledgement_description.is_empty();
-                if needs_adv || needs_ack {
-                    self.pending_modal = Some(PendingModal {
-                        opt,
-                        needs_advanced_warning: needs_adv,
-                        needs_acknowledgement: needs_ack,
-                    });
+                if let Some(modal) = build_pending_modal(&opt, &self.caps, &self.state) {
+                    self.pending_modal = Some(modal);
                     return;
                 }
             }
@@ -249,10 +256,14 @@ impl HoneApp {
     }
 
     fn start_builtin_preset(&mut self, ctx: &egui::Context, title: String, ids: &'static [&'static str], is_apply: bool) {
-        if self.in_flight_id.is_some() {
+        self.start_id_batch(ctx, title, ids.to_vec(), is_apply);
+    }
+
+    fn start_id_batch(&mut self, ctx: &egui::Context, label: String, ids: Vec<&'static str>, is_apply: bool) {
+        if self.in_flight_id.is_some() || ids.is_empty() {
             return;
         }
-        self.in_flight_id = Some(format!("preset_{title}"));
+        self.in_flight_id = Some(format!("preset_{label}"));
         let catalog = Arc::clone(&self.catalog);
         let caps = Arc::clone(&self.caps);
         let store = Arc::clone(&self.store);
@@ -264,12 +275,12 @@ impl HoneApp {
 
         std::thread::spawn(move || {
             let batch = if is_apply {
-                apply_preset_batch(ids, &catalog, &mut applied, &caps, &store, dry_run)
+                apply_preset_batch(&ids, &catalog, &mut applied, &caps, &store, dry_run)
             } else {
-                revert_preset_batch(ids, &catalog, &mut applied, &caps, &store, dry_run)
+                revert_preset_batch(&ids, &catalog, &mut applied, &caps, &store, dry_run)
             };
             let _ = tx.send(WorkerOutcome::Batch {
-                label: title,
+                label,
                 is_apply,
                 needs_restart: batch.needs_restart,
                 new_applied: applied,
@@ -413,6 +424,25 @@ impl HoneApp {
                         self.push_log(msg.clone());
                         self.banner_message = Some((msg, !errors.is_empty()));
                     }
+                    WorkerOutcome::QuickAction {
+                        step_id,
+                        auto_complete,
+                        dry_run,
+                        result,
+                    } => match result {
+                        Ok(msg) => {
+                            if auto_complete && !dry_run {
+                                self.state.completed_guide_steps.insert(step_id);
+                                let _ = self.store.save_state(&self.state);
+                            }
+                            self.push_log(msg.clone());
+                            self.banner_message = Some((msg, false));
+                        }
+                        Err(err) => {
+                            self.push_log(format!("Guide action error: {err}"));
+                            self.banner_message = Some((err, true));
+                        }
+                    },
                 }
             }
         }
@@ -502,6 +532,7 @@ impl eframe::App for HoneApp {
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 8.0);
                 for (tab, label) in [
+                    (NavTab::Guide, "Guided Setup"),
                     (NavTab::Optimizations, "Optimizations"),
                     (NavTab::Presets, "Presets (Basic / Max)"),
                     (NavTab::CttTools, "CTT WinUtil (69)"),
@@ -581,6 +612,7 @@ impl eframe::App for HoneApp {
                     .inner_margin(egui::Margin::symmetric(18, 14)),
             )
             .show(ctx, |ui| match self.active_tab {
+                NavTab::Guide => self.render_guide(ctx, ui),
                 NavTab::Optimizations => self.render_optimizations(ctx, ui),
                 NavTab::Presets => self.render_presets(ctx, ui),
                 NavTab::CttTools => self.render_ctt_tools(ctx, ui),
@@ -605,6 +637,10 @@ impl eframe::App for HoneApp {
                             RichText::new("Expert / Advanced Warning: These tweaks modify core Windows security, services, or system behavior. Only proceed if you understand the impact.")
                                 .color(Color32::from_rgb(251, 191, 36)),
                         );
+                        ui.add_space(6.0);
+                    }
+                    if let Some(pre_warn) = modal.pre_driver_warning {
+                        ui.label(RichText::new(pre_warn).color(Color32::from_rgb(251, 191, 36)));
                         ui.add_space(6.0);
                     }
                     if modal.needs_acknowledgement {
@@ -770,6 +806,9 @@ impl HoneApp {
                                     });
                                     ui.add_space(3.0);
                                     ui.label(RichText::new(&opt.description).size(12.5).color(Color32::from_rgb(203, 213, 225)));
+                                    if let Some(warn) = should_warn_before_update_lock(&opt.id, &self.caps, &self.state.completed_guide_steps) {
+                                        ui.label(RichText::new(warn).size(11.5).color(Color32::from_rgb(251, 191, 36)));
+                                    }
                                 });
 
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -1282,6 +1321,457 @@ impl HoneApp {
             }
         });
     }
+
+    fn render_guide(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
+        let mut active_idx = clamp_guide_phase(self.state.active_guide_phase);
+        if active_idx != self.state.active_guide_phase {
+            self.state.active_guide_phase = active_idx;
+            let _ = self.store.save_state(&self.state);
+        }
+
+        ui.label(RichText::new("Fresh Windows Gaming Setup Guide").size(18.0).strong());
+        ui.label(
+            RichText::new("Follow Steps 1 -> 6 in order: safety backup & drivers first, then safe essentials, good-to-have tweaks, power-user tuning, and increasingly niche tweaks.")
+                .size(12.0)
+                .color(Color32::from_rgb(148, 163, 184)),
+        );
+        ui.add_space(8.0);
+
+        // 6-Step Horizontal Stepper
+        let mut clicked_phase: Option<usize> = None;
+        ui.horizontal_wrapped(|ui| {
+            for (idx, p) in GUIDE_PHASES.iter().enumerate() {
+                let (done, total) = phase_completion(
+                    p,
+                    &self.catalog,
+                    &self.caps,
+                    &self.state.applied_ids,
+                    &self.state.completed_guide_steps,
+                );
+                let is_current = idx == active_idx;
+                let all_done = total > 0 && done == total;
+                let fill = if is_current {
+                    Color32::from_rgb(249, 115, 22)
+                } else if all_done {
+                    Color32::from_rgb(20, 83, 45)
+                } else {
+                    Color32::from_rgb(30, 41, 59)
+                };
+                let fg = if is_current {
+                    Color32::from_rgb(15, 18, 25)
+                } else {
+                    Color32::from_rgb(226, 232, 240)
+                };
+                let short_title = match p.key {
+                    GuidePhaseKey::SafetyBackup => "1. Safety",
+                    GuidePhaseKey::DriversSetup => "2. Drivers",
+                    GuidePhaseKey::EssentialTweaks => "3. Essential",
+                    GuidePhaseKey::GoodToHave => "4. Good-to-Have",
+                    GuidePhaseKey::PowerUser => "5. Power User",
+                    GuidePhaseKey::NicheExtreme => "6. Niche & Risk",
+                };
+                let label = format!("{short_title} ({done}/{total})");
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(label).strong().size(12.0).color(fg))
+                            .fill(fill)
+                            .corner_radius(CornerRadius::same(6)),
+                    )
+                    .clicked()
+                {
+                    clicked_phase = Some(idx);
+                }
+            }
+        });
+
+        if let Some(idx) = clicked_phase {
+            active_idx = clamp_guide_phase(idx);
+            self.state.active_guide_phase = active_idx;
+            let _ = self.store.save_state(&self.state);
+        }
+
+        let phase = &GUIDE_PHASES[active_idx];
+        let (done, total) = phase_completion(
+            phase,
+            &self.catalog,
+            &self.caps,
+            &self.state.applied_ids,
+            &self.state.completed_guide_steps,
+        );
+        let batch_ids = phase_batch_tweak_ids(phase, &self.catalog, &self.caps, &self.state.applied_ids);
+        let drivers_ready = drivers_phase_completed(&self.caps, &self.state.completed_guide_steps);
+
+        ui.add_space(8.0);
+        let (risk_bg, risk_fg) = match phase.risk {
+            GuideRiskLevel::Safe => (Color32::from_rgb(20, 83, 45), Color32::from_rgb(134, 239, 172)),
+            GuideRiskLevel::Low => (Color32::from_rgb(30, 58, 138), Color32::from_rgb(147, 197, 253)),
+            GuideRiskLevel::Moderate => (Color32::from_rgb(120, 53, 15), Color32::from_rgb(253, 186, 116)),
+            GuideRiskLevel::High => (Color32::from_rgb(127, 29, 29), Color32::from_rgb(252, 165, 165)),
+        };
+
+        egui::Frame::NONE
+            .fill(Color32::from_rgb(22, 27, 38))
+            .stroke(Stroke::new(1.0_f32, Color32::from_rgb(45, 53, 72)))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(12))
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new(format!("Step {}: {}", phase.step_number, phase.title))
+                            .size(16.0)
+                            .strong()
+                            .color(Color32::WHITE),
+                    );
+                    badge(ui, phase.risk.label(), risk_bg, risk_fg);
+                    badge(
+                        ui,
+                        &format!("{done} / {total} completed"),
+                        Color32::from_rgb(30, 41, 59),
+                        Color32::from_rgb(226, 232, 240),
+                    );
+                });
+                ui.add_space(4.0);
+                ui.label(RichText::new(phase.subtitle).size(12.5).color(Color32::from_rgb(226, 232, 240)));
+                ui.label(
+                    RichText::new(format!("Why this order: {}", phase.why_this_order))
+                        .size(12.0)
+                        .color(Color32::from_rgb(148, 163, 184)),
+                );
+                ui.add_space(6.0);
+
+                ui.horizontal_wrapped(|ui| {
+                    if active_idx > 0 && ui.button("<- Previous Step").clicked() {
+                        self.state.active_guide_phase = active_idx - 1;
+                        let _ = self.store.save_state(&self.state);
+                    }
+                    if active_idx + 1 < GUIDE_PHASES.len() && ui.button("Next Step ->").clicked() {
+                        self.state.active_guide_phase = active_idx + 1;
+                        let _ = self.store.save_state(&self.state);
+                    }
+                    if phase.allow_batch_apply && !batch_ids.is_empty() {
+                        let busy = self.in_flight_id.is_some();
+                        if ui
+                            .add_enabled(
+                                !busy,
+                                egui::Button::new(
+                                    RichText::new(format!("Apply Remaining Step Tweaks ({})", batch_ids.len()))
+                                        .strong()
+                                        .color(Color32::WHITE),
+                                )
+                                .fill(Color32::from_rgb(249, 115, 22)),
+                            )
+                            .clicked()
+                        {
+                            self.start_id_batch(ctx, format!("Step {}", phase.step_number), batch_ids.clone(), true);
+                        }
+                    }
+                });
+            });
+
+        if phase.key == GuidePhaseKey::NicheExtreme && !drivers_ready {
+            ui.add_space(6.0);
+            egui::Frame::NONE
+                .fill(Color32::from_rgb(69, 26, 3))
+                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(217, 119, 6)))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(10))
+                .show(ui, |ui| {
+                    ui.label(
+                        RichText::new("Reminder: Phase 2 (Windows Updates & Core Drivers) is not marked complete yet. Finish drivers before locking Windows or Driver updates.")
+                            .size(12.0)
+                            .color(Color32::from_rgb(254, 243, 199)),
+                    );
+                });
+        }
+
+        ui.add_space(8.0);
+        let checklist = checklist_for_phase(phase.key, &self.caps);
+        let mut toggle_opt: Option<OptimizationDef> = None;
+        let mut toggle_ctt: Option<CttTweakDef> = None;
+        let mut run_quick_action: Option<(String, GuideQuickAction)> = None;
+        let mut state_dirty = false;
+
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for item in checklist {
+                let ctt_applied = item
+                    .ctt_tweak_id
+                    .map(|cid| self.state.applied_ids.contains(&snapshot_id_for_ctt(cid)))
+                    .unwrap_or(false);
+                let mut checked = ctt_applied || self.state.completed_guide_steps.contains(&item.id);
+                let border = if checked {
+                    Color32::from_rgb(34, 197, 94)
+                } else {
+                    Color32::from_rgb(45, 53, 72)
+                };
+
+                egui::Frame::NONE
+                    .fill(Color32::from_rgb(22, 27, 38))
+                    .stroke(Stroke::new(1.0_f32, border))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(11))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_max_width((ui.available_width() - 210.0).max(240.0));
+                                if ui
+                                    .checkbox(&mut checked, RichText::new(&item.title).size(14.0).strong().color(Color32::WHITE))
+                                    .changed()
+                                {
+                                    if checked {
+                                        self.state.completed_guide_steps.insert(item.id.clone());
+                                    } else {
+                                        self.state.completed_guide_steps.remove(&item.id);
+                                    }
+                                    state_dirty = true;
+                                }
+                                ui.label(RichText::new(&item.detail).size(12.0).color(Color32::from_rgb(203, 213, 225)));
+                            });
+
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                if let Some(cid) = item.ctt_tweak_id {
+                                    if let Some(tweak) = self.ctt_tweaks.iter().find(|t| t.id == cid) {
+                                        let busy = self.in_flight_id.is_some();
+                                        let lbl = if ctt_applied { "Revert CTT" } else { "Run CTT" };
+                                        let fill = if ctt_applied {
+                                            Color32::from_rgb(220, 38, 38)
+                                        } else {
+                                            Color32::from_rgb(37, 99, 235)
+                                        };
+                                        if ui
+                                            .add_enabled(!busy, egui::Button::new(RichText::new(lbl).strong().color(Color32::WHITE)).fill(fill))
+                                            .clicked()
+                                        {
+                                            toggle_ctt = Some(tweak.clone());
+                                        }
+                                    }
+                                }
+                                if let Some(qa) = &item.quick_action {
+                                    let qa_busy = self.in_flight_id.as_deref() == Some(item.id.as_str());
+                                    let btn_lbl = if qa_busy {
+                                        "Working..."
+                                    } else {
+                                        match qa {
+                                            GuideQuickAction::ExportBaselineBackup => "Export Backup JSON",
+                                            GuideQuickAction::CreateRestorePoint => "Create Restore Point",
+                                            GuideQuickAction::OpenWindowsUpdate => "Open Windows Update",
+                                            GuideQuickAction::OpenDeviceManager => "Open Device Manager",
+                                            GuideQuickAction::OpenSystemProtection => "System Protection",
+                                            GuideQuickAction::OpenUrl(_) => "Open Driver Page",
+                                        }
+                                    };
+                                    let enabled = !qa.runs_in_background() || self.in_flight_id.is_none();
+                                    if ui.add_enabled(enabled, egui::Button::new(btn_lbl)).clicked() {
+                                        run_quick_action = Some((item.id.clone(), qa.clone()));
+                                    }
+                                }
+                            });
+                        });
+                    });
+                ui.add_space(6.0);
+            }
+
+            let mut current_tier: Option<&str> = None;
+            for entry in phase.tweak_entries {
+                let Some(opt) = self.catalog.iter().find(|o| o.id == entry.id).cloned() else {
+                    continue;
+                };
+                if current_tier != Some(entry.tier_label) {
+                    current_tier = Some(entry.tier_label);
+                    ui.add_space(8.0);
+                    ui.label(RichText::new(entry.tier_label).size(15.0).strong().color(Color32::from_rgb(249, 115, 22)));
+                    ui.add_space(4.0);
+                }
+
+                let is_applied = self.state.applied_ids.contains(&opt.id);
+                let supported = self.caps.supports_optimization(&opt);
+                let is_busy = self.in_flight_id.as_deref() == Some(opt.id.as_str());
+                let lock_warning = should_warn_before_update_lock(&opt.id, &self.caps, &self.state.completed_guide_steps);
+                let border = if is_applied {
+                    Color32::from_rgb(34, 197, 94)
+                } else {
+                    Color32::from_rgb(45, 53, 72)
+                };
+
+                egui::Frame::NONE
+                    .fill(Color32::from_rgb(22, 27, 38))
+                    .stroke(Stroke::new(1.0_f32, border))
+                    .corner_radius(CornerRadius::same(8))
+                    .inner_margin(egui::Margin::same(11))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.vertical(|ui| {
+                                ui.set_max_width((ui.available_width() - 160.0).max(240.0));
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.label(RichText::new(&opt.name).size(14.0).strong().color(Color32::WHITE));
+                                    badge(ui, opt.section.title(), Color32::from_rgb(30, 41, 59), Color32::from_rgb(148, 163, 184));
+                                    if opt.is_restart {
+                                        badge(ui, "Restart", Color32::from_rgb(120, 53, 15), Color32::from_rgb(253, 186, 116));
+                                    }
+                                    if !supported {
+                                        badge(ui, "Unsupported on this PC", Color32::from_rgb(63, 63, 70), Color32::from_rgb(212, 212, 216));
+                                    }
+                                });
+                                ui.label(RichText::new(entry.note).size(12.0).color(Color32::from_rgb(203, 213, 225)));
+                                if let Some(warn) = lock_warning {
+                                    ui.label(RichText::new(warn).size(11.5).color(Color32::from_rgb(251, 191, 36)));
+                                }
+                            });
+
+                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                let btn_lbl = if is_busy {
+                                    "Working..."
+                                } else if is_applied {
+                                    "Revert"
+                                } else {
+                                    "Activate"
+                                };
+                                let btn_fill = if is_applied {
+                                    Color32::from_rgb(220, 38, 38)
+                                } else if supported {
+                                    Color32::from_rgb(249, 115, 22)
+                                } else {
+                                    Color32::from_rgb(55, 65, 81)
+                                };
+                                if ui
+                                    .add_enabled(
+                                        !is_busy && self.in_flight_id.is_none(),
+                                        egui::Button::new(RichText::new(btn_lbl).strong().color(Color32::WHITE))
+                                            .fill(btn_fill)
+                                            .min_size(Vec2::new(86.0, 28.0)),
+                                    )
+                                    .clicked()
+                                {
+                                    toggle_opt = Some(opt.clone());
+                                }
+
+                                let exp = self.expanded_details.contains(&opt.id);
+                                if ui.button(if exp { "Hide Logic" } else { "Inspect Logic" }).clicked() {
+                                    if exp {
+                                        self.expanded_details.remove(&opt.id);
+                                    } else {
+                                        self.expanded_details.insert(opt.id.clone());
+                                    }
+                                }
+                            });
+                        });
+
+                        if self.expanded_details.contains(&opt.id) {
+                            ui.add_space(6.0);
+                            ui.separator();
+                            ui.label(RichText::new(&opt.description).size(11.5).color(Color32::from_rgb(148, 163, 184)));
+                            if let Some(acts) = actions_for_id(&opt.id) {
+                                for a in acts {
+                                    ui.label(RichText::new(describe_action(&a)).monospace().size(11.0).color(Color32::from_rgb(148, 163, 184)));
+                                }
+                            }
+                        }
+                    });
+                ui.add_space(6.0);
+            }
+        });
+
+        if let Some((step_id, qa)) = run_quick_action {
+            let auto_complete = qa.auto_completes_step();
+            let dry_run = self.state.dry_run_mode;
+            if qa.runs_in_background() {
+                if self.in_flight_id.is_none() {
+                    self.in_flight_id = Some(step_id.clone());
+                    let store = Arc::clone(&self.store);
+                    let state_snapshot = self.state.clone();
+                    let ctx_clone = ctx.clone();
+                    let (tx, rx) = mpsc::channel();
+                    self.worker_rx = Some(rx);
+                    std::thread::spawn(move || {
+                        let result = execute_quick_action(&qa, &store, &state_snapshot, dry_run);
+                        let _ = tx.send(WorkerOutcome::QuickAction {
+                            step_id,
+                            auto_complete,
+                            dry_run,
+                            result,
+                        });
+                        ctx_clone.request_repaint();
+                    });
+                }
+            } else {
+                match execute_quick_action(&qa, &self.store, &self.state, dry_run) {
+                    Ok(msg) => {
+                        if auto_complete && !dry_run {
+                            self.state.completed_guide_steps.insert(step_id);
+                            state_dirty = true;
+                        }
+                        self.push_log(msg.clone());
+                        self.banner_message = Some((msg, false));
+                    }
+                    Err(err) => {
+                        self.push_log(format!("Guide action error: {err}"));
+                        self.banner_message = Some((err, true));
+                    }
+                }
+            }
+        }
+
+        if state_dirty {
+            let _ = self.store.save_state(&self.state);
+        }
+        if let Some(opt) = toggle_opt {
+            self.start_toggle(ctx, opt, false);
+        } else if let Some(tweak) = toggle_ctt {
+            self.start_ctt_toggle(ctx, tweak);
+        }
+    }
+}
+
+fn build_pending_modal(
+    opt: &OptimizationDef,
+    caps: &SystemCapabilities,
+    state: &AppState,
+) -> Option<PendingModal> {
+    let needs_adv =
+        matches!(opt.section, Section::Expert | Section::Advanced) && !state.advanced_warning_acknowledged;
+    let needs_ack = opt.show_acknowledgement && !opt.acknowledgement_description.is_empty();
+    let pre_driver_warning = should_warn_before_update_lock(&opt.id, caps, &state.completed_guide_steps);
+    if needs_adv || needs_ack || pre_driver_warning.is_some() {
+        Some(PendingModal {
+            opt: opt.clone(),
+            needs_advanced_warning: needs_adv,
+            needs_acknowledgement: needs_ack,
+            pre_driver_warning,
+        })
+    } else {
+        None
+    }
+}
+
+fn default_initial_tab(state: &AppState) -> NavTab {
+    if state.applied_ids.is_empty() && state.completed_guide_steps.is_empty() {
+        NavTab::Guide
+    } else {
+        NavTab::Optimizations
+    }
+}
+
+fn phase_batch_tweak_ids(
+    phase: &GuidePhaseDef,
+    catalog: &[OptimizationDef],
+    caps: &SystemCapabilities,
+    applied_ids: &HashSet<String>,
+) -> Vec<&'static str> {
+    if !phase.allow_batch_apply {
+        return Vec::new();
+    }
+    phase
+        .tweak_entries
+        .iter()
+        .filter(|entry| !applied_ids.contains(entry.id))
+        .filter(|entry| {
+            catalog
+                .iter()
+                .find(|o| o.id == entry.id)
+                .map(|o| caps.supports_optimization(o) && !o.has_no_revert)
+                .unwrap_or(false)
+        })
+        .map(|entry| entry.id)
+        .collect()
 }
 
 fn badge(ui: &mut egui::Ui, text: &str, bg: Color32, fg: Color32) {
@@ -1441,5 +1931,64 @@ mod tests {
         assert_eq!(searched[0].id, "bAK0k9Cd");
 
         assert!(DEFAULT_HIDE_UNSUPPORTED, "Hide unsupported tweaks must be enabled by default");
+    }
+
+    #[test]
+    fn guide_ui_helpers_pick_landing_tab_and_filter_batch_ids() {
+        let fresh = AppState::default();
+        assert_eq!(default_initial_tab(&fresh), NavTab::Guide);
+
+        let mut returning = AppState::default();
+        returning.applied_ids.insert("5Q8oOtIH".into());
+        assert_eq!(default_initial_tab(&returning), NavTab::Optimizations);
+
+        let mut checked = AppState::default();
+        checked.completed_guide_steps.insert("safety_backup_json".into());
+        assert_eq!(default_initial_tab(&checked), NavTab::Optimizations);
+
+        let cat = load_catalog();
+        let caps = SystemCapabilities {
+            is_admin: true,
+            windows_build: 26100,
+            is_win11: true,
+            has_nvidia: true,
+            ..Default::default()
+        };
+        let mut applied = HashSet::new();
+        applied.insert("pwr_throt01".to_string());
+
+        let p3_ids = phase_batch_tweak_ids(&crate::guide::GUIDE_PHASES[2], &cat, &caps, &applied);
+        assert!(!p3_ids.contains(&"pwr_throt01"));
+        assert!(p3_ids.contains(&"5Q8oOtIH"));
+
+        let p4_ids = phase_batch_tweak_ids(&crate::guide::GUIDE_PHASES[3], &cat, &caps, &applied);
+        assert!(p4_ids.contains(&"NuWCOu4K"));
+        assert!(!p4_ids.contains(&"ehOxENN4"));
+
+        assert!(phase_batch_tweak_ids(&crate::guide::GUIDE_PHASES[5], &cat, &caps, &applied).is_empty());
+    }
+
+    #[test]
+    fn modal_gate_triggers_on_pre_driver_warning_even_after_advanced_ack() {
+        let cat = load_catalog();
+        let opt = cat.iter().find(|o| o.id == "iMXahycT").unwrap();
+        let caps = SystemCapabilities {
+            has_nvidia: true,
+            is_win11: true,
+            ..Default::default()
+        };
+        let mut state = AppState {
+            advanced_warning_acknowledged: true,
+            ..Default::default()
+        };
+
+        let modal = build_pending_modal(opt, &caps, &state).unwrap();
+        assert!(!modal.needs_advanced_warning);
+        assert!(modal.pre_driver_warning.is_some());
+
+        for item in crate::guide::checklist_for_phase(crate::guide::GuidePhaseKey::DriversSetup, &caps) {
+            state.completed_guide_steps.insert(item.id);
+        }
+        assert!(build_pending_modal(opt, &caps, &state).is_none());
     }
 }
