@@ -154,6 +154,7 @@ mod tests {
             has_hdd: true,
             gpu_names: vec![],
             os_display: "Windows 11".into(),
+            ..Default::default()
         };
 
         let empty = HashSet::new();
@@ -186,6 +187,7 @@ mod tests {
             has_hdd: true,
             gpu_names: vec![],
             os_display: "Windows".into(),
+            ..Default::default()
         };
 
         // Pre-seed dependency so dependent optimization can be applied in any order

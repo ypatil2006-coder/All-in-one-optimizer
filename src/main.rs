@@ -4,6 +4,7 @@ mod checks;
 mod cli;
 mod engine;
 mod guide;
+mod guidance;
 mod model;
 mod presets;
 mod snapshot;
@@ -51,9 +52,9 @@ fn main() -> eframe::Result<()> {
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size(Vec2::new(1220.0, 780.0))
-            .with_min_inner_size(Vec2::new(940.0, 620.0))
-            .with_title("Hone-RS — Windows PC Optimizer"),
+            .with_inner_size(Vec2::new(1260.0, 820.0))
+            .with_min_inner_size(Vec2::new(960.0, 640.0))
+            .with_title("Hone-RS — Guided All-in-One Windows Optimizer"),
         ..Default::default()
     };
 

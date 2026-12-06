@@ -817,6 +817,7 @@ mod tests {
             has_hdd: true,
             gpu_names: vec![],
             os_display: "Windows 11".into(),
+            ..Default::default()
         }
     }
 

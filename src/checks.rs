@@ -12,6 +12,42 @@ extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
     fn CloseHandle(h_object: *mut c_void) -> i32;
     fn AttachConsole(dw_process_id: u32) -> i32;
+    fn GlobalMemoryStatusEx(lp_buffer: *mut MemoryStatusEx) -> i32;
+}
+
+#[repr(C)]
+struct MemoryStatusEx {
+    dw_length: u32,
+    dw_memory_load: u32,
+    ull_total_phys: u64,
+    ull_avail_phys: u64,
+    ull_total_page_file: u64,
+    ull_avail_page_file: u64,
+    ull_total_virtual: u64,
+    ull_avail_virtual: u64,
+    ull_avail_extended_virtual: u64,
+}
+
+pub fn live_memory_usage() -> (u32, f32, f32) {
+    let mut mem = MemoryStatusEx {
+        dw_length: std::mem::size_of::<MemoryStatusEx>() as u32,
+        dw_memory_load: 0,
+        ull_total_phys: 0,
+        ull_avail_phys: 0,
+        ull_total_page_file: 0,
+        ull_avail_page_file: 0,
+        ull_total_virtual: 0,
+        ull_avail_virtual: 0,
+        ull_avail_extended_virtual: 0,
+    };
+    let ok = unsafe { GlobalMemoryStatusEx(&mut mem) };
+    if ok == 0 || mem.ull_total_phys == 0 {
+        return (0, 0.0, 0.0);
+    }
+    let total_gb = mem.ull_total_phys as f32 / (1024.0 * 1024.0 * 1024.0);
+    let avail_gb = mem.ull_avail_phys as f32 / (1024.0 * 1024.0 * 1024.0);
+    let used_gb = (total_gb - avail_gb).max(0.0);
+    (mem.dw_memory_load, used_gb, total_gb)
 }
 
 #[link(name = "advapi32")]
@@ -195,6 +231,15 @@ pub fn detect_capabilities() -> SystemCapabilities {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().eq_ignore_ascii_case("True"))
         .unwrap_or(false);
 
+    let cpu_name: String = hklm
+        .open_subkey(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0")
+        .ok()
+        .and_then(|k| k.get_value::<String, _>("ProcessorNameString").ok())
+        .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+        .unwrap_or_else(|| "Unknown Processor".into());
+
+    let (_, _, ram_total_gb) = live_memory_usage();
+
     SystemCapabilities {
         is_admin,
         windows_build,
@@ -206,6 +251,8 @@ pub fn detect_capabilities() -> SystemCapabilities {
         has_hdd,
         gpu_names,
         os_display,
+        cpu_name,
+        ram_total_gb,
     }
 }
 
@@ -219,6 +266,10 @@ mod tests {
         let caps = detect_capabilities();
         assert!(caps.windows_build > 10000, "Expected valid Windows build, got {}", caps.windows_build);
         assert!(!caps.os_display.is_empty());
+        assert!(!caps.cpu_name.is_empty());
+        assert!(caps.ram_total_gb > 0.5);
         assert_ne!(caps.is_win11, caps.is_win10_or_less);
+        let (pct, used, total) = live_memory_usage();
+        assert!(pct <= 100 && total > 0.5 && used <= total + 0.1);
     }
 }

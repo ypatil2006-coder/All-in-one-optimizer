@@ -191,6 +191,7 @@ mod tests {
             has_hdd: false,
             gpu_names: vec![],
             os_display: "Windows 10".into(),
+            ..Default::default()
         };
 
         let res = reset_windows_to_stock_defaults(&caps, &store, true).unwrap();

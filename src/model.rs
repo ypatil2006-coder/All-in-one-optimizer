@@ -73,6 +73,10 @@ pub struct SystemCapabilities {
     pub has_hdd: bool,
     pub gpu_names: Vec<String>,
     pub os_display: String,
+    #[serde(default)]
+    pub cpu_name: String,
+    #[serde(default)]
+    pub ram_total_gb: f32,
 }
 
 impl SystemCapabilities {
@@ -122,6 +126,31 @@ impl SystemCapabilities {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserGuardrails {
+    pub uses_printer: bool,
+    pub uses_xbox_gamepass: bool,
+    pub uses_onedrive: bool,
+    pub plays_kernel_anticheat: bool,
+    pub keep_security_protections: bool,
+    pub uses_vpn: bool,
+    pub is_laptop: bool,
+}
+
+impl Default for UserGuardrails {
+    fn default() -> Self {
+        Self {
+            uses_printer: false,
+            uses_xbox_gamepass: false,
+            uses_onedrive: false,
+            plays_kernel_anticheat: true,
+            keep_security_protections: true,
+            uses_vpn: false,
+            is_laptop: false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AppState {
     pub applied_ids: HashSet<String>,
@@ -133,6 +162,12 @@ pub struct AppState {
     pub completed_guide_steps: HashSet<String>,
     #[serde(default)]
     pub active_guide_phase: usize,
+    #[serde(default)]
+    pub onboarding_completed: bool,
+    #[serde(default)]
+    pub baseline_backup_taken: bool,
+    #[serde(default)]
+    pub guardrails: UserGuardrails,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,6 +216,8 @@ mod tests {
             has_hdd: false,
             gpu_names: vec!["NVIDIA".into()],
             os_display: "Windows 11".into(),
+            cpu_name: "Test CPU".into(),
+            ram_total_gb: 32.0,
         };
         assert!(win11_nv.check_passes("CheckNVIDIA"));
         assert!(!win11_nv.check_passes("CheckAMD"));
