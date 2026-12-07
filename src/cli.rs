@@ -1,6 +1,6 @@
-use crate::engine::ctt::{launch_official_ctt_winutil, snapshot_id_for_ctt};
+use crate::engine::ctt::{launch_official_ctt_winutil, load_ctt_tweaks, snapshot_id_for_ctt};
 use crate::engine::reset::{reset_def, reset_windows_to_stock_defaults};
-use crate::engine::{apply_optimization, revert_optimization};
+use crate::engine::{apply_optimization, reapply_applied_tweaks, revert_optimization};
 use crate::guide::{checklist_for_phase, phase_completion, should_warn_before_update_lock, GUIDE_PHASES};
 use crate::model::{load_catalog, AppState, OptimizationDef, SystemCapabilities};
 use crate::presets::{apply_preset_batch, find_builtin_preset, revert_preset_batch};
@@ -17,6 +17,7 @@ pub enum CliCommand {
     Revert { target: String, dry_run: bool, json: bool },
     ApplyPreset { name: String, dry_run: bool, yes: bool, json: bool },
     RevertPreset { name: String, dry_run: bool, json: bool },
+    Reapply { dry_run: bool, json: bool },
     LaunchCtt,
     ResetWindowsDefaults { dry_run: bool, yes: bool, json: bool },
     ExportBackup { json: bool },
@@ -35,6 +36,7 @@ pub fn has_cli_command(args: &[String]) -> bool {
                 | "--revert"
                 | "--apply-preset"
                 | "--revert-preset"
+                | "--reapply"
                 | "--launch-ctt"
                 | "--reset-windows-defaults"
                 | "--export-backup"
@@ -75,6 +77,7 @@ pub fn parse_cli(args: &[String]) -> Result<CliCommand, String> {
                     .ok_or_else(|| "Missing preset name after --revert-preset".to_string())?;
                 return Ok(CliCommand::RevertPreset { name, dry_run, json });
             }
+            "--reapply" => return Ok(CliCommand::Reapply { dry_run, json }),
             "--reset-windows-defaults" => {
                 return Ok(CliCommand::ResetWindowsDefaults { dry_run, yes, json })
             }
@@ -263,6 +266,7 @@ pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
                   hone-rs.exe --revert <ID|NAME> [--dry-run] [--json]\n  \
                   hone-rs.exe --apply-preset <basic|intermediate|max_performance> [--yes] [--dry-run] [--json]\n  \
                   hone-rs.exe --revert-preset <basic|intermediate|max_performance> [--dry-run] [--json]\n  \
+                  hone-rs.exe --reapply [--dry-run] [--json]\n  \
                   hone-rs.exe --launch-ctt\n  \
                   hone-rs.exe --reset-windows-defaults [--yes] [--dry-run] [--json]\n  \
                   hone-rs.exe --export-backup [--json]",
@@ -497,6 +501,32 @@ pub fn run_cli(cmd: CliCommand, caps: &SystemCapabilities) -> i32 {
                 println!(
                     "Preset '{}' reverted: {} reverted, {} skipped, {} errors",
                     preset.title, res.applied_count, res.skipped_count, res.errors.len()
+                );
+            }
+            if res.errors.is_empty() { 0 } else { 1 }
+        }
+        CliCommand::Reapply { dry_run, json } => {
+            let ctt = load_ctt_tweaks();
+            let res = reapply_applied_tweaks(&state.applied_ids, &catalog, &ctt, caps, &store, dry_run);
+            if res.needs_restart && !dry_run {
+                state.pending_restart_ids.insert("reapply_all".into());
+                let _ = store.save_state(&state);
+            }
+            if json {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "ok": res.errors.is_empty(),
+                        "reapplied_count": res.reapplied_count,
+                        "skipped_count": res.skipped_count,
+                        "preserved_snapshots": res.preserved_snapshots,
+                        "errors": res.errors,
+                    })
+                );
+            } else {
+                println!(
+                    "Reapplied {} active tweak(s) ({} skipped, {} snapshots preserved, {} errors)",
+                    res.reapplied_count, res.skipped_count, res.preserved_snapshots, res.errors.len()
                 );
             }
             if res.errors.is_empty() { 0 } else { 1 }

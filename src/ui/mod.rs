@@ -6,26 +6,32 @@ mod roadmap_view;
 mod safety_view;
 pub mod theme;
 
-use crate::checks::relaunch_as_admin;
+use crate::checks::{live_memory_usage, relaunch_as_admin};
 use crate::engine::ctt::{
     apply_ctt_tweak, ctt_tweak_actions, load_ctt_presets, load_ctt_tweaks, revert_ctt_tweak,
     snapshot_id_for_ctt, CttTweakDef,
 };
 use crate::engine::executor::{DynAction, OpAction, TweakResult};
 use crate::engine::reset::{reset_windows_to_stock_defaults, WINDOWS_RESET_ID};
-use crate::engine::{apply_optimization, check_apply_preconditions, revert_optimization};
+use crate::engine::{
+    apply_optimization, check_apply_preconditions, reapply_applied_tweaks, revert_optimization,
+    ReapplyResult,
+};
 use crate::guidance::classify_guidance;
 use crate::model::{load_catalog, AppState, OptimizationDef, Section, SystemCapabilities};
 use crate::presets::{apply_preset_batch, revert_preset_batch, BatchResult};
 use crate::snapshot::{OptimizationSnapshot, SnapshotStore};
 use chrono::Utc;
-use eframe::egui::{self, Color32, CornerRadius, RichText, Vec2};
+use eframe::egui::{self, Align, Color32, CornerRadius, Margin, Pos2, RichText, Sense, Stroke, Vec2};
 use std::collections::{HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use theme::{
-    apply_theme, pill_badge, ACCENT_BLUE, ACCENT_ORANGE, AMBER_WARN, BG_CANVAS, BG_CARD_ALT,
-    BG_SIDEBAR, GREEN_OK, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    action_button, apply_theme, draw_icon, inset_frame, pill_badge_outlined, progress_bar,
+    section_overline, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
+    ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER,
+    AMBER_WARN, BG_CANVAS, BG_CARD, BG_HOVER, BG_RAIL, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG,
+    GREEN_BORDER, RED_BG, RED_BORDER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 
 pub const DEFAULT_HIDE_UNSUPPORTED: bool = true;
@@ -76,6 +82,7 @@ pub enum WorkerOutcome {
         applied_ids: Vec<String>,
         errors: Vec<String>,
     },
+    Reapply(ReapplyResult),
 }
 
 pub struct HoneApp {
@@ -340,6 +347,28 @@ impl HoneApp {
         });
     }
 
+    pub fn start_reapply(&mut self, ctx: &egui::Context) {
+        if self.in_flight_id.is_some() || self.state.applied_ids.is_empty() {
+            return;
+        }
+        self.in_flight_id = Some("reapply_all".into());
+        let catalog = Arc::clone(&self.catalog);
+        let ctt = Arc::clone(&self.ctt_tweaks);
+        let caps = Arc::clone(&self.caps);
+        let store = Arc::clone(&self.store);
+        let applied = self.state.applied_ids.clone();
+        let dry_run = self.state.dry_run_mode;
+        let ctx_clone = ctx.clone();
+        let (tx, rx) = mpsc::channel();
+        self.worker_rx = Some(rx);
+
+        std::thread::spawn(move || {
+            let res = reapply_applied_tweaks(&applied, &catalog, &ctt, &caps, &store, dry_run);
+            let _ = tx.send(WorkerOutcome::Reapply(res));
+            ctx_clone.request_repaint();
+        });
+    }
+
     fn poll_worker(&mut self) {
         if let Some(rx) = &self.worker_rx {
             if let Ok(outcome) = rx.try_recv() {
@@ -438,6 +467,31 @@ impl HoneApp {
                         self.push_log(msg.clone());
                         self.banner_message = Some((msg, !errors.is_empty()));
                     }
+                    WorkerOutcome::Reapply(res) => {
+                        if res.needs_restart && !self.state.dry_run_mode {
+                            self.state.pending_restart_ids.insert("reapply_all".into());
+                            let _ = self.store.save_state(&self.state);
+                        }
+                        self.snapshots = self.store.list_snapshots();
+                        let prefix = if self.state.dry_run_mode {
+                            "[DRY RUN] "
+                        } else {
+                            ""
+                        };
+                        let msg = format!(
+                            "{}Reapplied {} active tweak(s) ({} rollback snapshots preserved, {} skipped, {} error(s))",
+                            prefix,
+                            res.reapplied_count,
+                            res.preserved_snapshots,
+                            res.skipped_count,
+                            res.errors.len()
+                        );
+                        for e in &res.errors {
+                            self.push_log(format!("Reapply error: {e}"));
+                        }
+                        self.push_log(msg.clone());
+                        self.banner_message = Some((msg, !res.errors.is_empty()));
+                    }
                 }
             }
         }
@@ -461,148 +515,254 @@ impl eframe::App for HoneApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_worker();
 
-        // Top Header Bar
+        let active_reapply_count = self
+            .state
+            .applied_ids
+            .iter()
+            .filter(|id| id.as_str() != WINDOWS_RESET_ID)
+            .count();
+        let busy = self.in_flight_id.is_some();
+        let mut trigger_reapply = false;
+
+        // Top Command Bar (48px SaaS + Gaming Obsidian Strip)
         egui::TopBottomPanel::top("top_bar")
             .frame(
                 egui::Frame::NONE
-                    .fill(BG_SIDEBAR)
-                    .inner_margin(egui::Margin::symmetric(18, 10)),
+                    .fill(BG_RAIL)
+                    .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
+                    .inner_margin(Margin::symmetric(18, 9)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
+                    // Brand Emblem + Title
+                    let (emblem_rect, _) = ui.allocate_exact_size(Vec2::splat(26.0), Sense::hover());
+                    ui.painter().rect_filled(emblem_rect, CornerRadius::same(7), ACCENT_GOLD_BG);
+                    ui.painter().rect_stroke(
+                        emblem_rect,
+                        CornerRadius::same(7),
+                        Stroke::new(1.0_f32, ACCENT_GOLD_BORDER),
+                        egui::StrokeKind::Inside,
+                    );
+                    draw_icon(
+                        ui.painter(),
+                        emblem_rect.center(),
+                        14.0,
+                        IconKind::Zap,
+                        ACCENT_GOLD_BRIGHT,
+                    );
+                    ui.add_space(4.0);
                     ui.label(
                         RichText::new("HONE-RS")
-                            .size(20.0)
+                            .size(16.5)
                             .strong()
-                            .color(ACCENT_ORANGE),
+                            .color(TEXT_PRIMARY),
                     );
+                    ui.label(RichText::new("/").size(14.0).color(BORDER_STRONG));
                     ui.label(
-                        RichText::new("Guided All-in-One Windows Optimizer")
+                        RichText::new("Windows Gaming & Latency Engine")
                             .size(12.5)
                             .color(TEXT_MUTED),
                     );
 
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         if self.caps.is_admin {
-                            pill_badge(ui, "Administrator", Color32::from_rgb(20, 83, 45), Color32::from_rgb(134, 239, 172));
+                            pill_badge_outlined(
+                                ui,
+                                "Administrator",
+                                GREEN_BG,
+                                GREEN_BORDER,
+                                Color32::from_rgb(134, 239, 172),
+                            );
                         } else {
-                            if ui.button("Restart as Admin").clicked() {
+                            if action_button(
+                                ui,
+                                Some(IconKind::Lock),
+                                "Restart as Admin",
+                                ButtonVariant::Primary,
+                                true,
+                            )
+                            .clicked()
+                            {
                                 if let Err(e) = relaunch_as_admin() {
                                     self.banner_message = Some((e, true));
                                 }
                             }
-                            pill_badge(ui, "Standard User", Color32::from_rgb(120, 53, 15), Color32::from_rgb(253, 186, 116));
+                            pill_badge_outlined(
+                                ui,
+                                "Standard User",
+                                AMBER_BG,
+                                AMBER_BORDER,
+                                Color32::from_rgb(252, 211, 77),
+                            );
                         }
 
+                        // Dry-run sleek switch
                         let mut dry = self.state.dry_run_mode;
-                        if ui
-                            .checkbox(&mut dry, "Dry-Run (Simulate)")
-                            .changed()
-                        {
+                        let sw = toggle_switch(ui, dry, true, AMBER_WARN);
+                        if sw.clicked() {
+                            dry = !dry;
                             self.state.dry_run_mode = dry;
                             let _ = self.store.save_state(&self.state);
                         }
-
-                        pill_badge(
-                            ui,
-                            &format!("{} Active", self.state.applied_ids.len()),
-                            BG_CARD_ALT,
-                            ACCENT_BLUE,
+                        ui.label(
+                            RichText::new("Dry-Run")
+                                .size(12.0)
+                                .color(if dry { AMBER_WARN } else { TEXT_SECONDARY }),
                         );
+
+                        ui.add_space(4.0);
+
+                        // Global Quick Reapply Action
+                        let reapply_resp = action_button(
+                            ui,
+                            Some(IconKind::Refresh),
+                            &format!("Reapply ({active_reapply_count})"),
+                            ButtonVariant::Secondary,
+                            !busy && active_reapply_count > 0,
+                        );
+                        if reapply_resp
+                            .on_hover_text(
+                                "Reapply all active optimizations & CTT tweaks after a Windows Update (preserves original rollback snapshots).",
+                            )
+                            .clicked()
+                        {
+                            trigger_reapply = true;
+                        }
                     });
                 });
             });
 
         // Left Navigation Rail
         egui::SidePanel::left("sidebar")
-            .exact_width(210.0)
+            .exact_width(232.0)
             .frame(
                 egui::Frame::NONE
-                    .fill(BG_SIDEBAR)
-                    .inner_margin(egui::Margin::symmetric(12, 16)),
+                    .fill(BG_RAIL)
+                    .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
+                    .inner_margin(Margin::symmetric(14, 16)),
             )
             .show(ctx, |ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(6.0, 8.0);
-                for (tab, label) in [
-                    (NavTab::Home, "Home & Guided Setup"),
-                    (NavTab::Roadmap, "Setup Roadmap (6)"),
-                    (NavTab::Presets, "Presets (Basic / Max)"),
-                    (NavTab::Optimizations, "All Optimizations"),
-                    (NavTab::CttTools, "CTT WinUtil (69)"),
-                    (NavTab::Safety, "Safety & Snapshots"),
-                ] {
+                section_overline(ui, "Workspace");
+                ui.add_space(8.0);
+
+                let nav_items: [(NavTab, IconKind, &str, Option<String>); 6] = [
+                    (NavTab::Home, IconKind::Home, "Overview", None),
+                    (NavTab::Roadmap, IconKind::Roadmap, "Setup Roadmap", Some("6".into())),
+                    (NavTab::Presets, IconKind::Presets, "Presets", Some("3".into())),
+                    (
+                        NavTab::Optimizations,
+                        IconKind::Sliders,
+                        "All Optimizations",
+                        Some(format!("{}", self.catalog.len())),
+                    ),
+                    (
+                        NavTab::CttTools,
+                        IconKind::Terminal,
+                        "CTT WinUtil",
+                        Some(format!("{}", self.ctt_tweaks.len())),
+                    ),
+                    (
+                        NavTab::Safety,
+                        IconKind::Shield,
+                        "Safety & Logs",
+                        Some(format!("{}", self.snapshots.len())),
+                    ),
+                ];
+
+                for (tab, icon, label, badge) in nav_items {
                     let selected = self.active_tab == tab;
-                    let fill = if selected {
-                        ACCENT_ORANGE
-                    } else {
-                        Color32::from_rgb(22, 28, 41)
-                    };
-                    let txt_color = if selected {
-                        Color32::from_rgb(12, 15, 22)
-                    } else {
-                        TEXT_PRIMARY
-                    };
-                    let btn = egui::Button::new(RichText::new(label).strong().size(13.0).color(txt_color))
-                        .fill(fill)
-                        .min_size(Vec2::new(186.0, 36.0))
-                        .corner_radius(CornerRadius::same(7));
-                    if ui.add(btn).clicked() {
+                    if sidebar_nav_item(ui, icon, label, badge.as_deref(), selected).clicked() {
                         self.active_tab = tab;
                     }
+                    ui.add_space(4.0);
                 }
 
-                ui.add_space(16.0);
-                ui.separator();
-                ui.add_space(8.0);
-                ui.label(RichText::new("PC Overview").strong().size(11.5).color(TEXT_MUTED));
-                ui.label(RichText::new(&self.caps.os_display).size(11.0).color(TEXT_SECONDARY));
-                ui.label(RichText::new(format!("RAM: {:.1} GB", self.caps.ram_total_gb)).size(11.0).color(TEXT_SECONDARY));
-                for g in &self.caps.gpu_names {
-                    ui.label(RichText::new(format!("GPU: {g}")).size(11.0).color(TEXT_SECONDARY));
-                }
-                ui.label(
-                    RichText::new(if self.state.dry_run_mode {
-                        "Mode: Dry-Run Simulation"
-                    } else {
-                        "Mode: Live System"
-                    })
-                    .size(11.0)
-                    .color(if self.state.dry_run_mode { AMBER_WARN } else { GREEN_OK }),
-                );
+                // Bottom Telemetry Anchored Panel
+                ui.with_layout(egui::Layout::bottom_up(Align::LEFT), |ui| {
+                    let (mem_pct, mem_used, mem_total) = live_memory_usage();
+                    inset_frame().show(ui, |ui| {
+                        section_overline(ui, "System Status");
+                        ui.add_space(5.0);
+                        ui.label(
+                            RichText::new(&self.caps.os_display)
+                                .size(11.5)
+                                .strong()
+                                .color(TEXT_PRIMARY),
+                        );
+                        ui.add_space(3.0);
+                        ui.label(
+                            RichText::new(format!(
+                                "RAM {mem_used:.1}/{mem_total:.1} GB ({mem_pct}%)"
+                            ))
+                            .size(11.0)
+                            .monospace()
+                            .color(ACCENT_CYAN),
+                        );
+                        ui.add_space(4.0);
+                        progress_bar(ui, mem_pct as f32 / 100.0, ACCENT_CYAN, 4.0);
+                        ui.add_space(6.0);
+                        if self.state.dry_run_mode {
+                            pill_badge_outlined(
+                                ui,
+                                "Simulation Only",
+                                AMBER_BG,
+                                AMBER_BORDER,
+                                AMBER_WARN,
+                            );
+                        } else {
+                            pill_badge_outlined(
+                                ui,
+                                &format!("{active_reapply_count} Active Tweaks"),
+                                ACCENT_CYAN_BG,
+                                BORDER_STRONG,
+                                ACCENT_CYAN,
+                            );
+                        }
+                    });
+                });
             });
 
-        // Bottom Restart / Status Banner
+        // Bottom Status / Reboot Strip
         if !self.state.pending_restart_ids.is_empty() || self.banner_message.is_some() {
             egui::TopBottomPanel::bottom("bottom_banner")
                 .frame(
                     egui::Frame::NONE
-                        .fill(Color32::from_rgb(18, 23, 34))
-                        .inner_margin(egui::Margin::symmetric(16, 8)),
+                        .fill(BG_RAIL)
+                        .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
+                        .inner_margin(Margin::symmetric(18, 8)),
                 )
                 .show(ctx, |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if !self.state.pending_restart_ids.is_empty() {
-                            pill_badge(
+                            pill_badge_outlined(
                                 ui,
-                                &format!("Restart recommended ({} change(s) pending reboot)", self.state.pending_restart_ids.len()),
-                                Color32::from_rgb(120, 53, 15),
-                                Color32::from_rgb(254, 243, 199),
+                                &format!(
+                                    "Restart Recommended ({} pending)",
+                                    self.state.pending_restart_ids.len()
+                                ),
+                                AMBER_BG,
+                                AMBER_BORDER,
+                                Color32::from_rgb(252, 211, 77),
                             );
                         }
                         if let Some((msg, is_err)) = &self.banner_message {
-                            let color = if *is_err { RED_DANGER } else { GREEN_OK };
-                            ui.label(RichText::new(msg).color(color));
+                            let (bg, border, fg) = if *is_err {
+                                (RED_BG, RED_BORDER, Color32::from_rgb(252, 165, 165))
+                            } else {
+                                (GREEN_BG, GREEN_BORDER, Color32::from_rgb(134, 239, 172))
+                            };
+                            pill_badge_outlined(ui, msg, bg, border, fg);
                         }
                     });
                 });
         }
 
-        // Main Content Area
+        // Main Workspace Area
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
                     .fill(BG_CANVAS)
-                    .inner_margin(egui::Margin::symmetric(20, 16)),
+                    .inner_margin(Margin::symmetric(26, 20)),
             )
             .show(ctx, |ui| match self.active_tab {
                 NavTab::Home => self.render_home(ctx, ui),
@@ -613,6 +773,10 @@ impl eframe::App for HoneApp {
                 NavTab::Safety => self.render_safety(ctx, ui),
             });
 
+        if trigger_reapply {
+            self.start_reapply(ctx);
+        }
+
         // Confirmation / Warning Modal
         if let Some(modal) = self.pending_modal.take() {
             let mut keep_open = true;
@@ -621,33 +785,60 @@ impl eframe::App for HoneApp {
                 .collapsible(false)
                 .resizable(false)
                 .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .frame(
+                    egui::Frame::window(&ctx.style())
+                        .fill(BG_CARD)
+                        .stroke(Stroke::new(1.0_f32, BORDER_STRONG))
+                        .corner_radius(CornerRadius::same(12))
+                        .inner_margin(Margin::same(20)),
+                )
                 .show(ctx, |ui| {
-                    ui.set_max_width(480.0);
-                    ui.label(RichText::new(&modal.opt.name).size(17.0).strong().color(TEXT_PRIMARY));
-                    ui.add_space(6.0);
+                    ui.set_max_width(420.0);
+                    ui.label(
+                        RichText::new(&modal.opt.name)
+                            .size(17.0)
+                            .strong()
+                            .color(TEXT_PRIMARY),
+                    );
+                    ui.add_space(8.0);
                     if modal.needs_advanced_warning {
-                        ui.label(
-                            RichText::new("Expert / Advanced Notice: This setting modifies core Windows services, power/cooling behavior, or security policies. A rollback snapshot will be saved automatically.")
-                                .color(AMBER_WARN),
-                        );
-                        ui.add_space(6.0);
-                    }
-                    if modal.needs_acknowledgement {
-                        ui.label(RichText::new(&modal.opt.acknowledgement_description).color(TEXT_SECONDARY));
+                        egui::Frame::NONE
+                            .fill(AMBER_BG)
+                            .stroke(Stroke::new(1.0_f32, AMBER_BORDER))
+                            .corner_radius(CornerRadius::same(8))
+                            .inner_margin(Margin::same(10))
+                            .show(ui, |ui| {
+                                ui.label(
+                                    RichText::new("Advanced System Notice: This modifies core Windows services, cooling/power limits, or security policies. A rollback snapshot is saved automatically.")
+                                        .size(12.5)
+                                        .color(Color32::from_rgb(252, 211, 77)),
+                                );
+                            });
                         ui.add_space(8.0);
                     }
+                    if modal.needs_acknowledgement {
+                        ui.label(
+                            RichText::new(&modal.opt.acknowledgement_description)
+                                .size(12.5)
+                                .color(TEXT_SECONDARY),
+                        );
+                        ui.add_space(10.0);
+                    }
                     ui.horizontal(|ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("Confirm & Apply").color(Color32::BLACK).strong())
-                                    .fill(ACCENT_ORANGE),
-                            )
-                            .clicked()
+                        if action_button(
+                            ui,
+                            Some(IconKind::Check),
+                            "Confirm & Apply",
+                            ButtonVariant::Primary,
+                            true,
+                        )
+                        .clicked()
                         {
                             confirmed = true;
                             keep_open = false;
                         }
-                        if ui.button("Cancel").clicked() {
+                        if action_button(ui, None, "Cancel", ButtonVariant::Secondary, true).clicked()
+                        {
                             keep_open = false;
                         }
                     });
@@ -664,6 +855,99 @@ impl eframe::App for HoneApp {
             }
         }
     }
+}
+
+fn sidebar_nav_item(
+    ui: &mut egui::Ui,
+    icon: IconKind,
+    label: &str,
+    badge: Option<&str>,
+    selected: bool,
+) -> egui::Response {
+    let desired = Vec2::new(ui.available_width(), 38.0);
+    let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
+
+    if ui.is_rect_visible(rect) {
+        let hovered = response.hovered();
+        let bg = if selected {
+            ACCENT_GOLD_BG
+        } else if hovered {
+            BG_HOVER
+        } else {
+            Color32::TRANSPARENT
+        };
+        let border = if selected {
+            ACCENT_GOLD_BORDER
+        } else {
+            Color32::TRANSPARENT
+        };
+
+        ui.painter().rect_filled(rect, CornerRadius::same(8), bg);
+        if border != Color32::TRANSPARENT {
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(8),
+                Stroke::new(1.0_f32, border),
+                egui::StrokeKind::Inside,
+            );
+        }
+
+        // Left active indicator bar
+        if selected {
+            let bar = egui::Rect::from_min_size(
+                Pos2::new(rect.left() + 2.0, rect.top() + 8.0),
+                Vec2::new(3.0, rect.height() - 16.0),
+            );
+            ui.painter().rect_filled(bar, CornerRadius::same(2), ACCENT_GOLD);
+        }
+
+        let fg = if selected {
+            TEXT_PRIMARY
+        } else if hovered {
+            TEXT_PRIMARY
+        } else {
+            TEXT_SECONDARY
+        };
+        let icon_color = if selected {
+            ACCENT_GOLD_BRIGHT
+        } else if hovered {
+            TEXT_PRIMARY
+        } else {
+            TEXT_MUTED
+        };
+
+        draw_icon(
+            ui.painter(),
+            Pos2::new(rect.left() + 18.0, rect.center().y),
+            14.5,
+            icon,
+            icon_color,
+        );
+
+        ui.painter().text(
+            Pos2::new(rect.left() + 34.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::new(13.0, egui::FontFamily::Proportional),
+            fg,
+        );
+
+        if let Some(b) = badge {
+            ui.painter().text(
+                Pos2::new(rect.right() - 10.0, rect.center().y),
+                egui::Align2::RIGHT_CENTER,
+                b,
+                egui::FontId::new(11.0, egui::FontFamily::Monospace),
+                if selected { ACCENT_GOLD_BRIGHT } else { TEXT_MUTED },
+            );
+        }
+    }
+
+    if response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+
+    response
 }
 
 pub fn describe_action(action: &OpAction) -> String {

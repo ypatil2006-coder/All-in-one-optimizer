@@ -91,6 +91,117 @@ pub fn apply_optimization(
     Ok(res)
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct ReapplyResult {
+    pub reapplied_count: usize,
+    pub skipped_count: usize,
+    pub preserved_snapshots: usize,
+    pub errors: Vec<String>,
+    pub needs_restart: bool,
+}
+
+/// Re-applies every tweak in `applied_ids` (both standard Hone-RS optimizations and CTT tweaks).
+/// Preserves existing baseline rollback snapshots so Windows Update / driver drift fixes never
+/// overwrite the user's original pre-optimization system state.
+pub fn reapply_applied_tweaks(
+    applied_ids: &HashSet<String>,
+    catalog: &[OptimizationDef],
+    ctt_tweaks: &[ctt::CttTweakDef],
+    caps: &SystemCapabilities,
+    store: &SnapshotStore,
+    dry_run: bool,
+) -> ReapplyResult {
+    let mut result = ReapplyResult::default();
+
+    // Separate catalog IDs vs CTT IDs, skipping the synthetic stock reset sentinel.
+    let mut pending_catalog: Vec<&OptimizationDef> = catalog
+        .iter()
+        .filter(|opt| opt.id != reset::WINDOWS_RESET_ID && applied_ids.contains(&opt.id))
+        .collect();
+
+    // Order dependencies first (no depends_on or all dependencies already processed).
+    pending_catalog.sort_by(|a, b| a.depends_on.len().cmp(&b.depends_on.len()).then(a.order.cmp(&b.order)));
+
+    let mut processed: HashSet<String> = HashSet::new();
+    loop {
+        let mut made_progress = false;
+        let mut deferred = Vec::new();
+        for opt in pending_catalog {
+            let deps_satisfied = opt
+                .depends_on
+                .iter()
+                .all(|d| processed.contains(d) || !applied_ids.contains(d));
+            if !deps_satisfied {
+                deferred.push(opt);
+                continue;
+            }
+            made_progress = true;
+            if let Err(err) = check_apply_preconditions(opt, catalog, applied_ids, caps) {
+                result.skipped_count += 1;
+                result.errors.push(format!("{}: {}", opt.name, err));
+                processed.insert(opt.id.clone());
+                continue;
+            }
+            let Some(actions) = actions_for_id(&opt.id) else {
+                result.skipped_count += 1;
+                processed.insert(opt.id.clone());
+                continue;
+            };
+            let has_existing = store.load_snapshot(&opt.id).is_some();
+            match apply_actions(opt, &actions, caps, dry_run) {
+                Ok((snap, res)) => {
+                    if has_existing {
+                        result.preserved_snapshots += 1;
+                    } else if let Err(e) = store.save_snapshot(&snap) {
+                        result.errors.push(format!("{}: {}", opt.name, e));
+                    }
+                    result.reapplied_count += 1;
+                    if opt.is_restart && !res.dry_run {
+                        result.needs_restart = true;
+                    }
+                }
+                Err(err) => result.errors.push(format!("{}: {}", opt.name, err)),
+            }
+            processed.insert(opt.id.clone());
+        }
+        if deferred.is_empty() {
+            break;
+        }
+        if !made_progress {
+            for opt in deferred {
+                result.skipped_count += 1;
+                result
+                    .errors
+                    .push(format!("{}: cyclic or unresolved dependency", opt.name));
+            }
+            break;
+        }
+        pending_catalog = deferred;
+    }
+
+    // Re-apply active CTT tweaks (`ctt_<id>`).
+    for id in applied_ids {
+        let Some(cid) = id.strip_prefix("ctt_") else {
+            continue;
+        };
+        let Some(tweak) = ctt_tweaks.iter().find(|t| t.id == cid) else {
+            result.skipped_count += 1;
+            continue;
+        };
+        match ctt::apply_ctt_tweak_with_policy(tweak, caps, store, dry_run, true) {
+            Ok((_, preserved)) => {
+                result.reapplied_count += 1;
+                if preserved {
+                    result.preserved_snapshots += 1;
+                }
+            }
+            Err(err) => result.errors.push(format!("[CTT] {}: {}", tweak.name, err)),
+        }
+    }
+
+    result
+}
+
 pub fn revert_optimization(
     opt: &OptimizationDef,
     catalog: &[OptimizationDef],
@@ -226,6 +337,61 @@ mod tests {
         // Verify missing snapshot guard on revert
         let missing = revert_optimization(boot_iface, &catalog, &applied, &caps, &store, false);
         assert!(missing.is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn reapply_applied_tweaks_preserves_existing_snapshots_and_handles_ctt() {
+        let catalog = load_catalog();
+        let ctt = ctt::load_ctt_tweaks();
+        let tmp = std::env::temp_dir().join(format!("hone_rs_reapply_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let store = SnapshotStore::with_dir(tmp.clone());
+
+        let caps = SystemCapabilities {
+            is_admin: true,
+            windows_build: 22631,
+            is_win11: true,
+            is_win10_or_less: true,
+            has_nvidia: true,
+            has_amd: false,
+            has_intel_gpu: false,
+            has_hdd: false,
+            gpu_names: vec![],
+            os_display: "Windows 11".into(),
+            ..Default::default()
+        };
+
+        // Seed an original snapshot for vbz0p0ii with a distinct marker timestamp
+        let boot_logo = catalog.iter().find(|c| c.id == "vbz0p0ii").unwrap();
+        let sentinel_ts = "2020-01-01T00:00:00Z".to_string();
+        store
+            .save_snapshot(&OptimizationSnapshot {
+                optimization_id: boot_logo.id.clone(),
+                optimization_name: boot_logo.name.clone(),
+                applied_at: sentinel_ts.clone(),
+                actions: vec![],
+            })
+            .unwrap();
+
+        let mut applied = HashSet::new();
+        applied.insert("vbz0p0ii".to_string());
+        applied.insert("2NCoz42m".to_string()); // depends on vbz0p0ii
+        applied.insert("ctt_WPFTweaksTelemetry".to_string());
+        applied.insert(reset::WINDOWS_RESET_ID.to_string()); // ignored sentinel
+
+        let res = reapply_applied_tweaks(&applied, &catalog, &ctt, &caps, &store, true);
+        assert!(res.errors.is_empty(), "Unexpected errors: {:?}", res.errors);
+        assert_eq!(res.reapplied_count, 3);
+        assert_eq!(res.preserved_snapshots, 1);
+
+        // Baseline snapshot for vbz0p0ii must NOT be overwritten
+        let loaded = store.load_snapshot("vbz0p0ii").unwrap();
+        assert_eq!(loaded.applied_at, sentinel_ts);
+        // Newly reapplied dependent without prior snapshot gets a fallback snapshot
+        assert!(store.load_snapshot("2NCoz42m").is_some());
+        assert!(store.load_snapshot("ctt_WPFTweaksTelemetry").is_some());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

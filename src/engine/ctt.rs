@@ -193,17 +193,30 @@ pub fn ctt_tweak_actions(tweak: &CttTweakDef) -> Result<Vec<DynAction>, String> 
     Ok(actions)
 }
 
+pub fn apply_ctt_tweak_with_policy(
+    tweak: &CttTweakDef,
+    caps: &SystemCapabilities,
+    store: &SnapshotStore,
+    dry_run: bool,
+    preserve_existing_snapshot: bool,
+) -> Result<(TweakResult, bool), String> {
+    let actions = ctt_tweak_actions(tweak)?;
+    let snap_id = snapshot_id_for_ctt(&tweak.id);
+    let has_existing = preserve_existing_snapshot && store.load_snapshot(&snap_id).is_some();
+    let (snap, res) = apply_dyn_actions(&snap_id, &format!("[CTT] {}", tweak.name), &actions, caps, dry_run)?;
+    if !has_existing {
+        store.save_snapshot(&snap)?;
+    }
+    Ok((res, has_existing))
+}
+
 pub fn apply_ctt_tweak(
     tweak: &CttTweakDef,
     caps: &SystemCapabilities,
     store: &SnapshotStore,
     dry_run: bool,
 ) -> Result<TweakResult, String> {
-    let actions = ctt_tweak_actions(tweak)?;
-    let snap_id = snapshot_id_for_ctt(&tweak.id);
-    let (snap, res) = apply_dyn_actions(&snap_id, &format!("[CTT] {}", tweak.name), &actions, caps, dry_run)?;
-    store.save_snapshot(&snap)?;
-    Ok(res)
+    apply_ctt_tweak_with_policy(tweak, caps, store, dry_run, false).map(|(res, _)| res)
 }
 
 pub fn revert_ctt_tweak(

@@ -1,12 +1,15 @@
 use super::theme::{
-    card_frame, pill_badge, progress_bar, risk_badge, ACCENT_BLUE, ACCENT_ORANGE, AMBER_WARN,
-    BG_CARD_ALT, BORDER_SUBTLE, GREEN_OK, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    action_button, card_frame, draw_icon, health_ring, inset_frame, key_value_row, page_header,
+    pill_badge_outlined, progress_bar, risk_badge, section_overline, toggle_switch, ButtonVariant,
+    IconKind, ACCENT_CYAN, ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, ACCENT_GOLD_BRIGHT,
+    AMBER_BG, AMBER_BORDER, AMBER_WARN, BG_CARD, BG_CARD_ALT, BORDER_HAIRLINE, BORDER_STRONG,
+    GREEN_BG, GREEN_BORDER, GREEN_OK, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::HoneApp;
 use crate::checks::live_memory_usage;
-use crate::engine::reset::reset_def;
+use crate::engine::reset::{reset_def, WINDOWS_RESET_ID};
 use crate::guidance::{build_guided_plan, classify_guidance, optimization_health_summary};
-use eframe::egui::{self, Color32, CornerRadius, RichText, Stroke, Vec2};
+use eframe::egui::{self, Align, Color32, CornerRadius, Margin, RichText, Stroke, Vec2};
 
 impl HoneApp {
     pub fn render_home(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -14,290 +17,529 @@ impl HoneApp {
         let (score, health_label, guardrail_warnings) =
             optimization_health_summary(&self.catalog, &self.state.applied_ids, &self.state.guardrails);
 
+        let active_reapply_count = self
+            .state
+            .applied_ids
+            .iter()
+            .filter(|id| id.as_str() != WINDOWS_RESET_ID)
+            .count();
+        let busy = self.in_flight_id.is_some();
+
         let mut start_backup = false;
         let mut start_stock_reset = false;
+        let mut trigger_reapply = false;
         let mut apply_guided: Option<(&'static str, Vec<String>)> = None;
 
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            // Hero Header
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new("Guided PC Optimization")
-                            .size(22.0)
-                            .strong()
-                            .color(TEXT_PRIMARY),
-                    );
-                    ui.label(
-                        RichText::new("Safe, transparent, step-by-step tuning with automatic rollback snapshots and personal guardrails.")
-                            .size(12.5)
-                            .color(TEXT_MUTED),
-                    );
-                });
-            });
-            ui.add_space(12.0);
+        let current_plan = build_guided_plan(
+            &self.guided_profile,
+            &self.catalog,
+            &self.caps,
+            &self.state.guardrails,
+            &self.state.applied_ids,
+        );
+        let top_apply_ids: Vec<String> = current_plan
+            .as_ref()
+            .map(|p| p.to_apply.iter().map(|o| o.id.clone()).collect())
+            .unwrap_or_default();
+        let top_plan_title = current_plan.as_ref().map(|p| p.preset_title).unwrap_or("Basic");
 
-            // Top Telemetry & Health Cards (2 columns)
-            ui.columns(2, |cols| {
-                // Left: Optimization Health Card
-                card_frame(BORDER_SUBTLE).show(&mut cols[0], |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Optimization Health").size(15.0).strong().color(TEXT_PRIMARY));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let badge_color = if !guardrail_warnings.is_empty() {
-                                RED_DANGER
-                            } else if score >= 75 {
-                                GREEN_OK
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                page_header(
+                    ui,
+                    "Command Overview",
+                    "Real-time system health, safety-guarded gaming profiles, and automatic pre-change rollback.",
+                );
+
+                // Row 1: Optimization Health + System Telemetry
+                ui.columns(2, |cols| {
+                    cols[0].set_min_height(214.0);
+                    cols[1].set_min_height(214.0);
+
+                    card_frame(BORDER_HAIRLINE).show(&mut cols[0], |ui| {
+                        let ring_color = if !guardrail_warnings.is_empty() {
+                            AMBER_WARN
+                        } else if score >= 75 {
+                            GREEN_OK
+                        } else {
+                            ACCENT_GOLD
+                        };
+
+                        ui.horizontal(|ui| {
+                            health_ring(ui, score, ring_color, 94.0);
+                            ui.add_space(12.0);
+                            ui.vertical(|ui| {
+                                section_overline(ui, "Optimization Health");
+                                ui.add_space(2.0);
+                                ui.label(
+                                    RichText::new(health_label)
+                                        .size(18.0)
+                                        .strong()
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(4.0);
+                                ui.label(
+                                    RichText::new(format!(
+                                        "{} active tweaks  |  {} snapshots  |  {} reboot pending",
+                                        active_reapply_count,
+                                        self.snapshots.len(),
+                                        self.state.pending_restart_ids.len()
+                                    ))
+                                    .size(12.0)
+                                    .monospace()
+                                    .color(TEXT_SECONDARY),
+                                );
+                                ui.add_space(6.0);
+                                ui.horizontal_wrapped(|ui| {
+                                    if self.state.baseline_backup_taken || !self.snapshots.is_empty() {
+                                        pill_badge_outlined(
+                                            ui,
+                                            "Rollback Protected",
+                                            GREEN_BG,
+                                            GREEN_BORDER,
+                                            Color32::from_rgb(134, 239, 172),
+                                        );
+                                    } else {
+                                        pill_badge_outlined(
+                                            ui,
+                                            "Backup Recommended",
+                                            AMBER_BG,
+                                            AMBER_BORDER,
+                                            ACCENT_GOLD_BRIGHT,
+                                        );
+                                    }
+                                    if self.state.dry_run_mode {
+                                        pill_badge_outlined(
+                                            ui,
+                                            "Simulation Mode",
+                                            AMBER_BG,
+                                            AMBER_BORDER,
+                                            AMBER_WARN,
+                                        );
+                                    }
+                                });
+                            });
+                        });
+
+                        if !guardrail_warnings.is_empty() {
+                            ui.add_space(8.0);
+                            egui::Frame::NONE
+                                .fill(AMBER_BG)
+                                .stroke(Stroke::new(1.0_f32, AMBER_BORDER))
+                                .corner_radius(CornerRadius::same(8))
+                                .inner_margin(Margin::symmetric(10, 7))
+                                .show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        let (ic_r, _) = ui.allocate_exact_size(Vec2::splat(16.0), egui::Sense::hover());
+                                        draw_icon(ui.painter(), ic_r.center(), 14.0, IconKind::Alert, AMBER_WARN);
+                                        ui.label(
+                                            RichText::new(format!(
+                                                "{} active tweak(s) conflict with your guardrails ({})",
+                                                guardrail_warnings.len(),
+                                                guardrail_warnings[0]
+                                            ))
+                                            .size(11.5)
+                                            .color(Color32::from_rgb(252, 211, 77)),
+                                        );
+                                    });
+                                });
+                        }
+
+                        ui.add_space(12.0);
+                        ui.horizontal_wrapped(|ui| {
+                            let apply_label = if busy {
+                                "Working...".to_string()
+                            } else if top_apply_ids.is_empty() {
+                                format!("{top_plan_title} Plan Active")
                             } else {
-                                ACCENT_ORANGE
+                                format!("Apply {} (+{})", top_plan_title, top_apply_ids.len())
                             };
-                            pill_badge(ui, &format!("{score}/100 · {health_label}"), BG_CARD_ALT, badge_color);
+                            if action_button(
+                                ui,
+                                Some(IconKind::Zap),
+                                &apply_label,
+                                ButtonVariant::Primary,
+                                !busy && !top_apply_ids.is_empty(),
+                            )
+                            .clicked()
+                            {
+                                apply_guided = Some((top_plan_title, top_apply_ids.clone()));
+                            }
+
+                            let reapply_lbl = format!("Reapply Active ({active_reapply_count})");
+                            let reapply_resp = action_button(
+                                ui,
+                                Some(IconKind::Refresh),
+                                &reapply_lbl,
+                                ButtonVariant::Secondary,
+                                !busy && active_reapply_count > 0,
+                            );
+                            if reapply_resp
+                                .on_hover_text(
+                                    "Re-applies all active optimizations & CTT tweaks (e.g. after Windows Update) while preserving your original rollback snapshots.",
+                                )
+                                .clicked()
+                            {
+                                trigger_reapply = true;
+                            }
+
+                            if action_button(
+                                ui,
+                                Some(IconKind::Download),
+                                "Export Backup",
+                                ButtonVariant::Success,
+                                !busy,
+                            )
+                            .clicked()
+                            {
+                                start_backup = true;
+                            }
                         });
                     });
-                    ui.add_space(6.0);
-                    let bar_color = if !guardrail_warnings.is_empty() {
-                        AMBER_WARN
-                    } else if score >= 75 {
-                        GREEN_OK
-                    } else {
-                        ACCENT_ORANGE
-                    };
-                    progress_bar(ui, score as f32 / 100.0, bar_color, 8.0);
-                    ui.add_space(8.0);
-                    ui.label(
-                        RichText::new(format!(
-                            "Active: {} tweaks  |  Safety Backup: {}  |  Pending Reboot: {}",
-                            self.state.applied_ids.len(),
-                            if self.state.baseline_backup_taken || !self.snapshots.is_empty() {
-                                "Protected"
+
+                    card_frame(BORDER_HAIRLINE).show(&mut cols[1], |ui| {
+                        section_overline(ui, "Hardware & OS Telemetry");
+                        ui.add_space(8.0);
+                        key_value_row(ui, "Operating System", &self.caps.os_display, false, TEXT_PRIMARY);
+                        ui.add_space(5.0);
+                        key_value_row(
+                            ui,
+                            "Processor",
+                            if self.caps.cpu_name.is_empty() {
+                                "Detected CPU"
                             } else {
-                                "Not taken yet"
+                                &self.caps.cpu_name
                             },
-                            self.state.pending_restart_ids.len()
-                        ))
-                        .size(12.0)
-                        .color(TEXT_SECONDARY),
-                    );
-                    if !guardrail_warnings.is_empty() {
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(format!("{} active tweak(s) conflict with your safety guardrails:", guardrail_warnings.len()))
-                                .size(11.5)
-                                .strong()
-                                .color(AMBER_WARN),
+                            false,
+                            TEXT_PRIMARY,
                         );
-                        for w in guardrail_warnings.iter().take(2) {
-                            ui.label(RichText::new(format!("• {w}")).size(11.0).color(AMBER_WARN));
-                        }
-                    }
+                        ui.add_space(5.0);
+                        let gpu_text = if self.caps.gpu_names.is_empty() {
+                            "Standard Display Adapter".to_string()
+                        } else {
+                            self.caps.gpu_names.join(" · ")
+                        };
+                        key_value_row(ui, "Graphics", &gpu_text, false, TEXT_PRIMARY);
+                        ui.add_space(5.0);
+                        key_value_row(
+                            ui,
+                            "Security Context",
+                            if self.caps.is_admin {
+                                "Elevated Administrator"
+                            } else {
+                                "Standard User"
+                            },
+                            false,
+                            if self.caps.is_admin { GREEN_OK } else { AMBER_WARN },
+                        );
+                        ui.add_space(12.0);
+                        inset_frame().show(ui, |ui| {
+                            key_value_row(
+                                ui,
+                                "System Memory (Live)",
+                                &format!("{mem_used:.1} / {mem_total:.1} GB  ({mem_pct}%)"),
+                                true,
+                                ACCENT_CYAN,
+                            );
+                            ui.add_space(6.0);
+                            progress_bar(ui, (mem_pct as f32) / 100.0, ACCENT_CYAN, 6.0);
+                        });
+                    });
                 });
 
-                // Right: Live Hardware & OS Telemetry Card
-                card_frame(BORDER_SUBTLE).show(&mut cols[1], |ui| {
-                    ui.label(RichText::new("Detected System").size(15.0).strong().color(TEXT_PRIMARY));
-                    ui.add_space(4.0);
-                    ui.label(RichText::new(format!("OS: {}", self.caps.os_display)).size(12.0).color(TEXT_SECONDARY));
-                    ui.label(RichText::new(format!("CPU: {}", self.caps.cpu_name)).size(12.0).color(TEXT_SECONDARY));
-                    let gpu_text = if self.caps.gpu_names.is_empty() {
-                        "Unknown".to_string()
-                    } else {
-                        self.caps.gpu_names.join(" · ")
-                    };
-                    ui.label(RichText::new(format!("GPU: {gpu_text}")).size(12.0).color(TEXT_SECONDARY));
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
+                ui.add_space(20.0);
+
+                // Row 2: 3-Tier Optimization Profile Selector
+                ui.horizontal(|ui| {
+                    section_overline(ui, "Choose Comfort Tier");
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         ui.label(
-                            RichText::new(format!("RAM: {mem_used:.1} / {mem_total:.1} GB ({mem_pct}%)"))
+                            RichText::new("Profiles auto-skip unsupported hardware & respect your Guardrails below")
                                 .size(12.0)
-                                .color(ACCENT_BLUE),
+                                .color(TEXT_MUTED),
                         );
                     });
-                    progress_bar(ui, (mem_pct as f32) / 100.0, ACCENT_BLUE, 6.0);
-                });
-            });
-
-            ui.add_space(14.0);
-
-            // STEP 1: Safety Net First
-            card_frame(if self.state.baseline_backup_taken { GREEN_OK } else { ACCENT_ORANGE }).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    pill_badge(ui, "STEP 1", BG_CARD_ALT, ACCENT_ORANGE);
-                    ui.label(RichText::new("Create Your Safety Net First").size(15.5).strong().color(TEXT_PRIMARY));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("Reset Windows to Stock Defaults").color(Color32::WHITE))
-                                    .fill(Color32::from_rgb(153, 27, 27)),
-                            )
-                            .clicked()
-                        {
-                            start_stock_reset = true;
-                        }
-                        if ui
-                            .add(
-                                egui::Button::new(RichText::new("Export Safety Backup JSON").strong().color(Color32::BLACK))
-                                    .fill(GREEN_OK),
-                            )
-                            .clicked()
-                        {
-                            start_backup = true;
-                        }
-                    });
-                });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new("Unlike other optimizers, every tweak automatically records your exact previous Windows registry/service state before applying. If earlier tools changed your PC, you can also reset Windows to stock Microsoft defaults first.")
-                        .size(12.0)
-                        .color(TEXT_SECONDARY),
-                );
-            });
-
-            ui.add_space(10.0);
-
-            // STEP 2: Tell Us How You Use Your PC (Guardrails)
-            card_frame(BORDER_SUBTLE).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    pill_badge(ui, "STEP 2", BG_CARD_ALT, ACCENT_BLUE);
-                    ui.label(RichText::new("Tell Us What You Use (Automatic Safety Guardrails)").size(15.5).strong().color(TEXT_PRIMARY));
-                });
-                ui.add_space(4.0);
-                ui.label(
-                    RichText::new("We automatically protect features you rely on so optimizations never accidentally break your printer, anti-cheat games, security, or laptop battery.")
-                        .size(12.0)
-                        .color(TEXT_MUTED),
-                );
-                ui.add_space(8.0);
-
-                let mut changed = false;
-                ui.columns(2, |cols| {
-                    changed |= cols[0].checkbox(&mut self.state.guardrails.keep_security_protections, "Keep Windows Defender, SmartScreen, UAC & Updates ON (Recommended)").changed();
-                    changed |= cols[0].checkbox(&mut self.state.guardrails.plays_kernel_anticheat, "I play Kernel Anti-Cheat games (Valorant, FACEIT, EA Anti-Cheat)").changed();
-                    changed |= cols[0].checkbox(&mut self.state.guardrails.uses_printer, "I use a Printer / Scanner / PDF Print").changed();
-                    changed |= cols[0].checkbox(&mut self.state.guardrails.uses_xbox_gamepass, "I use Xbox App / Game Pass / Game Bar").changed();
-
-                    changed |= cols[1].checkbox(&mut self.state.guardrails.uses_onedrive, "I use Microsoft OneDrive cloud sync").changed();
-                    changed |= cols[1].checkbox(&mut self.state.guardrails.uses_vpn, "I connect to a VPN (work, school, or privacy)").changed();
-                    changed |= cols[1].checkbox(&mut self.state.guardrails.is_laptop, "This PC is a Laptop (preserve battery, hibernation & thermals)").changed();
-                });
-
-                if changed {
-                    let _ = self.store.save_state(&self.state);
-                }
-            });
-
-            ui.add_space(10.0);
-
-            // STEP 3: Choose Comfort Level & Review Tailored Plan
-            card_frame(BORDER_SUBTLE).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    pill_badge(ui, "STEP 3", BG_CARD_ALT, ACCENT_ORANGE);
-                    ui.label(RichText::new("Choose Your Profile & Preview Exact Changes").size(15.5).strong().color(TEXT_PRIMARY));
                 });
                 ui.add_space(8.0);
 
                 ui.columns(3, |cols| {
-                    for (idx, (key, title, sub, accent)) in [
-                        ("basic", "Basic (Safe)", "Everyday speed & zero breakage", GREEN_OK),
-                        ("intermediate", "Intermediate (Gaming)", "Low latency, CPU boost, MPO & network", ACCENT_ORANGE),
-                        ("max_performance", "Max Performance", "Aggressive FPS + thermal & timer tuning", RED_DANGER),
+                    for (idx, (key, title, tag, summary, accent, tag_bg, tag_border)) in [
+                        (
+                            "basic",
+                            "Basic",
+                            "SAFE",
+                            "Everyday speed, explorer snappiness & zero breakage.",
+                            GREEN_OK,
+                            GREEN_BG,
+                            GREEN_BORDER,
+                        ),
+                        (
+                            "intermediate",
+                            "Intermediate",
+                            "GAMING",
+                            "Low-latency input, CPU boost, MPO & network tuning.",
+                            ACCENT_GOLD,
+                            ACCENT_GOLD_BG,
+                            ACCENT_GOLD_BORDER,
+                        ),
+                        (
+                            "max_performance",
+                            "Max Performance",
+                            "EXTREME",
+                            "Aggressive FPS, active cooling, MSI mode & timer tuning.",
+                            RED_DANGER,
+                            Color32::from_rgb(44, 18, 21),
+                            Color32::from_rgb(106, 36, 42),
+                        ),
                     ]
                     .into_iter()
                     .enumerate()
                     {
                         let selected = self.guided_profile == key;
-                        let border = if selected { accent } else { BORDER_SUBTLE };
-                        egui::Frame::NONE
-                            .fill(if selected { BG_CARD_ALT } else { Color32::from_rgb(16, 20, 30) })
-                            .stroke(Stroke::new(if selected { 1.5_f32 } else { 1.0_f32 }, border))
-                            .corner_radius(CornerRadius::same(8))
-                            .inner_margin(egui::Margin::same(10))
-                            .show(&mut cols[idx], |ui| {
-                                ui.label(RichText::new(title).size(14.0).strong().color(TEXT_PRIMARY));
-                                ui.label(RichText::new(sub).size(11.5).color(TEXT_MUTED));
-                                ui.add_space(6.0);
-                                if ui
-                                    .add(
-                                        egui::Button::new(
-                                            RichText::new(if selected { "Selected" } else { "Preview Plan" })
-                                                .strong()
-                                                .color(if selected { Color32::BLACK } else { TEXT_PRIMARY }),
-                                        )
-                                        .fill(if selected { accent } else { Color32::from_rgb(33, 41, 58) }),
-                                    )
-                                    .clicked()
-                                {
-                                    self.guided_profile = key.to_string();
-                                }
+                        let plan = build_guided_plan(
+                            key,
+                            &self.catalog,
+                            &self.caps,
+                            &self.state.guardrails,
+                            &self.state.applied_ids,
+                        );
+                        let (ready_n, active_n, guard_n) = plan
+                            .map(|p| (p.to_apply.len(), p.already_active.len(), p.protected.len()))
+                            .unwrap_or((0, 0, 0));
+
+                        let frame = egui::Frame::NONE
+                            .fill(if selected { BG_CARD_ALT } else { BG_CARD })
+                            .stroke(Stroke::new(
+                                1.0_f32,
+                                if selected { accent } else { BORDER_HAIRLINE },
+                            ))
+                            .corner_radius(CornerRadius::same(12))
+                            .inner_margin(Margin::same(16));
+
+                        frame.show(&mut cols[idx], |ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(title).size(16.0).strong().color(TEXT_PRIMARY));
+                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                    pill_badge_outlined(ui, tag, tag_bg, tag_border, accent);
+                                });
                             });
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(summary).size(12.5).color(TEXT_SECONDARY));
+                            ui.add_space(10.0);
+                            ui.label(
+                                RichText::new(format!(
+                                    "+{ready_n} ready  |  {active_n} active  |  {guard_n} guarded"
+                                ))
+                                .size(11.5)
+                                .monospace()
+                                .color(TEXT_MUTED),
+                            );
+                            ui.add_space(10.0);
+                            if action_button(
+                                ui,
+                                if selected { Some(IconKind::Check) } else { None },
+                                if selected { "Selected Profile" } else { "Inspect Profile" },
+                                if selected {
+                                    ButtonVariant::Primary
+                                } else {
+                                    ButtonVariant::Secondary
+                                },
+                                true,
+                            )
+                            .clicked()
+                            {
+                                self.guided_profile = key.to_string();
+                            }
+                        });
                     }
                 });
 
-                ui.add_space(10.0);
-                if let Some(plan) = build_guided_plan(
-                    &self.guided_profile,
-                    &self.catalog,
-                    &self.caps,
-                    &self.state.guardrails,
-                    &self.state.applied_ids,
-                ) {
-                    ui.horizontal_wrapped(|ui| {
-                        pill_badge(ui, &format!("Ready to Apply: {}", plan.to_apply.len()), Color32::from_rgb(20, 83, 45), Color32::from_rgb(134, 239, 172));
-                        pill_badge(ui, &format!("Already Active: {}", plan.already_active.len()), BG_CARD_ALT, ACCENT_BLUE);
-                        pill_badge(ui, &format!("Protected by Guardrails: {}", plan.protected.len()), Color32::from_rgb(120, 53, 15), Color32::from_rgb(253, 211, 130));
-                        pill_badge(ui, &format!("Unsupported Hardware/OS: {}", plan.unsupported.len()), BG_CARD_ALT, TEXT_MUTED);
+                ui.add_space(20.0);
+
+                // Row 3: Personal Guardrails (Toggle Switches) + Exact Plan Diff & Stock Reset
+                ui.columns(2, |cols| {
+                    // Left: Personal Safety Guardrails
+                    card_frame(BORDER_HAIRLINE).show(&mut cols[0], |ui| {
+                        section_overline(ui, "Personal Safety Guardrails");
+                        ui.add_space(3.0);
+                        ui.label(
+                            RichText::new("Features enabled here are automatically excluded from batch presets so updates never break what you rely on.")
+                                .size(12.0)
+                                .color(TEXT_MUTED),
+                        );
+                        ui.add_space(12.0);
+
+                        let mut changed = false;
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Core Windows Security",
+                            "Keeps Defender, SmartScreen, UAC & Security policies active",
+                            &mut self.state.guardrails.keep_security_protections,
+                            GREEN_OK,
+                        );
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Kernel Anti-Cheat Games",
+                            "Protects Valorant, FACEIT & EA Anti-Cheat compatibility (VBS/HVCI)",
+                            &mut self.state.guardrails.plays_kernel_anticheat,
+                            ACCENT_GOLD,
+                        );
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Printer & Scanner Spooler",
+                            "Keeps local/network printing and PDF export services running",
+                            &mut self.state.guardrails.uses_printer,
+                            ACCENT_CYAN,
+                        );
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Xbox App, Game Pass & Game Bar",
+                            "Preserves Xbox Live auth, party chat & MS Store game installs",
+                            &mut self.state.guardrails.uses_xbox_gamepass,
+                            ACCENT_CYAN,
+                        );
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Microsoft OneDrive Sync",
+                            "Prevents removing OneDrive shell integration and sync tasks",
+                            &mut self.state.guardrails.uses_onedrive,
+                            ACCENT_CYAN,
+                        );
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Work / School / Privacy VPN",
+                            "Keeps VPN & virtual network adapter telemetry dependencies intact",
+                            &mut self.state.guardrails.uses_vpn,
+                            ACCENT_CYAN,
+                        );
+                        changed |= guardrail_toggle_row(
+                            ui,
+                            "Laptop Battery & Thermal Safe Mode",
+                            "Preserves hibernation, sleep states & passive cooling limits",
+                            &mut self.state.guardrails.is_laptop,
+                            ACCENT_GOLD,
+                        );
+
+                        if changed {
+                            let _ = self.store.save_state(&self.state);
+                        }
                     });
 
-                    ui.add_space(8.0);
-                    if !plan.to_apply.is_empty() {
-                        ui.label(RichText::new("What will be applied:").strong().size(12.5).color(TEXT_PRIMARY));
-                        for opt in &plan.to_apply {
-                            let g = classify_guidance(opt);
-                            ui.horizontal_wrapped(|ui| {
-                                risk_badge(ui, g.risk);
-                                ui.label(RichText::new(&opt.name).strong().size(12.0).color(TEXT_PRIMARY));
-                                ui.label(RichText::new(format!("— {}", g.impact_note)).size(11.5).color(TEXT_MUTED));
+                    // Right: Exact Plan Preview & Recovery
+                    card_frame(BORDER_HAIRLINE).show(&mut cols[1], |ui| {
+                        if let Some(plan) = build_guided_plan(
+                            &self.guided_profile,
+                            &self.catalog,
+                            &self.caps,
+                            &self.state.guardrails,
+                            &self.state.applied_ids,
+                        ) {
+                            ui.horizontal(|ui| {
+                                section_overline(ui, &format!("{} Plan Breakdown", plan.preset_title));
+                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                    ui.label(
+                                        RichText::new(format!("{} changes queued", plan.to_apply.len()))
+                                            .size(11.5)
+                                            .monospace()
+                                            .color(ACCENT_GOLD_BRIGHT),
+                                    );
+                                });
                             });
-                        }
-                    } else {
-                        ui.label(RichText::new("All safe tweaks in this profile for your PC are already active!").color(GREEN_OK));
-                    }
+                            ui.add_space(8.0);
 
-                    if !plan.protected.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new("Automatically excluded by your Guardrails:").strong().size(12.0).color(AMBER_WARN));
-                        for (opt, reason) in &plan.protected {
-                            ui.label(RichText::new(format!("• {} — {}", opt.name, reason)).size(11.5).color(TEXT_MUTED));
-                        }
-                    }
+                            inset_frame().show(ui, |ui| {
+                                if plan.to_apply.is_empty() {
+                                    ui.label(
+                                        RichText::new("All safe, guardrail-compliant tweaks in this profile are already applied.")
+                                            .size(12.5)
+                                            .color(GREEN_OK),
+                                    );
+                                } else {
+                                    egui::ScrollArea::vertical()
+                                        .id_salt("home_plan_preview")
+                                        .max_height(190.0)
+                                        .show(ui, |ui| {
+                                            for opt in &plan.to_apply {
+                                                let g = classify_guidance(opt);
+                                                ui.horizontal(|ui| {
+                                                    risk_badge(ui, g.risk);
+                                                    ui.label(
+                                                        RichText::new(&opt.name)
+                                                            .size(12.5)
+                                                            .strong()
+                                                            .color(TEXT_PRIMARY),
+                                                    );
+                                                });
+                                                ui.add_space(4.0);
+                                            }
+                                        });
+                                }
+                            });
 
-                    ui.add_space(10.0);
-                    let busy = self.in_flight_id.is_some();
-                    let apply_ids: Vec<String> = plan.to_apply.iter().map(|o| o.id.clone()).collect();
-                    ui.horizontal(|ui| {
-                        if ui
-                            .add_enabled(
-                                !busy && !apply_ids.is_empty(),
-                                egui::Button::new(
-                                    RichText::new(if busy {
+                            if !plan.protected.is_empty() {
+                                ui.add_space(10.0);
+                                ui.label(
+                                    RichText::new(format!(
+                                        "Protected & skipped by Guardrails ({}):",
+                                        plan.protected.len()
+                                    ))
+                                    .size(12.0)
+                                    .strong()
+                                    .color(AMBER_WARN),
+                                );
+                                ui.add_space(4.0);
+                                for (opt, reason) in plan.protected.iter().take(4) {
+                                    ui.label(
+                                        RichText::new(format!("  {} — {}", opt.name, reason))
+                                            .size(11.5)
+                                            .color(TEXT_MUTED),
+                                    );
+                                }
+                                if plan.protected.len() > 4 {
+                                    ui.label(
+                                        RichText::new(format!("  ... and {} more", plan.protected.len() - 4))
+                                            .size(11.5)
+                                            .color(TEXT_MUTED),
+                                    );
+                                }
+                            }
+
+                            ui.add_space(14.0);
+                            ui.horizontal_wrapped(|ui| {
+                                let apply_ids: Vec<String> = plan.to_apply.iter().map(|o| o.id.clone()).collect();
+                                if action_button(
+                                    ui,
+                                    Some(IconKind::Zap),
+                                    if busy {
                                         "Applying..."
                                     } else {
-                                        "STEP 4: Apply Tailored Plan Safely"
-                                    })
-                                    .strong()
-                                    .size(13.5)
-                                    .color(Color32::BLACK),
+                                        "Apply Selected Profile"
+                                    },
+                                    ButtonVariant::Primary,
+                                    !busy && !apply_ids.is_empty(),
                                 )
-                                .fill(ACCENT_ORANGE)
-                                .min_size(Vec2::new(260.0, 34.0)),
-                            )
-                            .clicked()
-                        {
-                            apply_guided = Some((plan.preset_title, apply_ids));
+                                .clicked()
+                                {
+                                    apply_guided = Some((plan.preset_title, apply_ids));
+                                }
+
+                                if action_button(
+                                    ui,
+                                    Some(IconKind::RotateCcw),
+                                    "Reset Windows Stock",
+                                    ButtonVariant::Danger,
+                                    !busy,
+                                )
+                                .clicked()
+                                {
+                                    start_stock_reset = true;
+                                }
+                            });
                         }
                     });
-                }
+                });
             });
-        });
 
         if start_backup {
             match self.store.export_full_backup(&self.state) {
@@ -311,6 +553,9 @@ impl HoneApp {
                 Err(e) => self.banner_message = Some((e, true)),
             }
         }
+        if trigger_reapply {
+            self.start_reapply(ctx);
+        }
         if start_stock_reset {
             self.start_toggle(ctx, reset_def(), false);
         }
@@ -320,4 +565,39 @@ impl HoneApp {
             self.start_custom_batch(ctx, format!("Guided {title}"), ids, true);
         }
     }
+}
+
+fn guardrail_toggle_row(
+    ui: &mut egui::Ui,
+    title: &str,
+    desc: &str,
+    val: &mut bool,
+    accent: Color32,
+) -> bool {
+    let mut changed = false;
+    let resp = egui::Frame::NONE
+        .fill(if *val { BG_CARD_ALT } else { BG_CARD })
+        .stroke(Stroke::new(1.0_f32, if *val { BORDER_STRONG } else { BORDER_HAIRLINE }))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(Margin::symmetric(12, 9))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_max_width((ui.available_width() - 56.0).max(150.0));
+                    ui.label(RichText::new(title).size(13.0).strong().color(TEXT_PRIMARY));
+                    ui.label(RichText::new(desc).size(11.5).color(TEXT_MUTED));
+                });
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    let sw = toggle_switch(ui, *val, true, accent);
+                    if sw.clicked() {
+                        *val = !*val;
+                        changed = true;
+                    }
+                });
+            });
+        })
+        .response;
+    let _ = resp;
+    ui.add_space(6.0);
+    changed
 }

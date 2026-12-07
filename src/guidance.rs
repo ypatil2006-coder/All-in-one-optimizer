@@ -143,6 +143,7 @@ pub struct GuidedPlan<'a> {
     pub to_apply: Vec<&'a OptimizationDef>,
     pub already_active: Vec<&'a OptimizationDef>,
     pub protected: Vec<(&'a OptimizationDef, &'static str)>,
+    #[allow(dead_code)]
     pub unsupported: Vec<&'a OptimizationDef>,
 }
 
