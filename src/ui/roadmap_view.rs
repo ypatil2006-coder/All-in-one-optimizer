@@ -1,8 +1,8 @@
 use super::theme::{
     action_button, card_frame, filter_chip, page_header, pill_badge_outlined, progress_bar,
-    responsive_grid, section_overline, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN,
-    ACCENT_CYAN_BG, ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, AMBER_WARN, BG_CARD,
-    BG_CARD_ALT, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG,
+    responsive_grid, section_overline, show_luminous_card, toggle_switch, ButtonVariant, IconKind,
+    ACCENT_CYAN, ACCENT_CYAN_BG, ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, AMBER_WARN,
+    BG_CARD, BG_CARD_ALT, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG,
     RED_BORDER, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::HoneApp;
@@ -12,7 +12,7 @@ use crate::guide::{
     GuideQuickAction, GuideRiskLevel, GUIDE_PHASES,
 };
 use crate::model::OptimizationDef;
-use eframe::egui::{self, Align, Color32, CornerRadius, Margin, RichText, Stroke, Vec2};
+use eframe::egui::{self, Align, Color32, RichText, Vec2};
 
 impl HoneApp {
     pub fn render_roadmap(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -377,15 +377,15 @@ impl HoneApp {
             .unwrap_or(false)
             || self.state.completed_guide_steps.contains(&item.id);
 
-        egui::Frame::NONE
-            .fill(if is_done { BG_CARD_ALT } else { BG_CARD })
-            .stroke(Stroke::new(
-                1.0_f32,
-                if is_done { GREEN_BORDER } else { BORDER_HAIRLINE },
-            ))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::same(16))
-            .show(ui, |ui| {
+        show_luminous_card(
+            ui,
+            egui::Id::new(("roadmap_chk", &item.id)),
+            if is_done { BG_CARD_ALT } else { BG_CARD },
+            if is_done { GREEN_BORDER } else { BORDER_HAIRLINE },
+            if is_done { GREEN_OK } else { BORDER_STRONG },
+            if is_done { Some(GREEN_OK) } else { None },
+            16,
+            |ui| {
                 let row_w = ui.available_width().max(180.0);
                 let title_w = if item.ctt_tweak_id.is_some() {
                     (row_w - 56.0).max(120.0)
@@ -469,7 +469,8 @@ impl HoneApp {
                         }
                     });
                 }
-            });
+            },
+        );
     }
 
     fn render_roadmap_opt_card(
@@ -481,19 +482,19 @@ impl HoneApp {
         toggle_opt: &mut Option<OptimizationDef>,
     ) {
         let is_applied = self.state.applied_ids.contains(&opt.id);
-        egui::Frame::NONE
-            .fill(if is_applied { BG_CARD_ALT } else { BG_CARD })
-            .stroke(Stroke::new(
-                1.0_f32,
-                if is_applied {
-                    GREEN_BORDER
-                } else {
-                    BORDER_HAIRLINE
-                },
-            ))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::same(16))
-            .show(ui, |ui| {
+        show_luminous_card(
+            ui,
+            egui::Id::new(("roadmap_opt", &opt.id)),
+            if is_applied { BG_CARD_ALT } else { BG_CARD },
+            if is_applied {
+                GREEN_BORDER
+            } else {
+                BORDER_HAIRLINE
+            },
+            if is_applied { GREEN_OK } else { BORDER_STRONG },
+            if is_applied { Some(GREEN_OK) } else { None },
+            16,
+            |ui| {
                 let row_w = ui.available_width().max(180.0);
                 let title_w = (row_w - 54.0).max(120.0);
                 ui.horizontal_top(|ui| {
@@ -537,6 +538,7 @@ impl HoneApp {
                 });
                 ui.add_space(6.0);
                 ui.add(egui::Label::new(RichText::new(note).size(12.0).color(AMBER_WARN)).wrap());
-            });
+            },
+        );
     }
 }

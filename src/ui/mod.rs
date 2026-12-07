@@ -23,15 +23,17 @@ use crate::presets::{apply_preset_batch, revert_preset_batch, BatchResult};
 use crate::snapshot::{OptimizationSnapshot, SnapshotStore};
 use chrono::Utc;
 use eframe::egui::{self, Align, Color32, CornerRadius, Margin, Pos2, RichText, Sense, Stroke, Vec2};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use theme::{
-    action_button, apply_theme, draw_icon, inset_frame, pill_badge_outlined, progress_bar,
-    section_overline, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
-    ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER,
-    AMBER_WARN, BG_CANVAS, BG_CARD, BG_HOVER, BG_RAIL, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG,
-    GREEN_BORDER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    action_button, apply_theme, display_family, draw_icon, draw_pulse_dot, draw_spinner,
+    ease_out_expo, inset_frame, lerp_color, pill_badge_outlined, progress_bar, section_overline,
+    toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG, ACCENT_GOLD,
+    ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER, AMBER_WARN,
+    BG_CANVAS, BG_CARD, BG_HOVER, BG_RAIL, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER,
+    GREEN_OK, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 
 pub const DEFAULT_HIDE_UNSUPPORTED: bool = true;
@@ -114,6 +116,10 @@ pub struct HoneApp {
 
     pub in_flight_id: Option<String>,
     pub worker_rx: Option<Receiver<WorkerOutcome>>,
+
+    pub mem_history: VecDeque<f32>,
+    pub last_sample_at: Instant,
+    pub last_tab_switch: f64,
 }
 
 impl HoneApp {
@@ -135,6 +141,12 @@ impl HoneApp {
             caps.os_display,
             if caps.is_admin { "Yes" } else { "No" }
         ));
+
+        let (init_mem_pct, _, _) = live_memory_usage();
+        let mut mem_history = VecDeque::with_capacity(48);
+        for _ in 0..32 {
+            mem_history.push_back(init_mem_pct as f32);
+        }
 
         Self {
             catalog,
@@ -161,6 +173,9 @@ impl HoneApp {
             banner_message: None,
             in_flight_id: None,
             worker_rx: None,
+            mem_history,
+            last_sample_at: Instant::now(),
+            last_tab_switch: -10.0,
         }
     }
 
@@ -515,6 +530,26 @@ impl eframe::App for HoneApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_worker();
 
+        let now_sec = ctx.input(|i| i.time);
+        let pulse = (0.5 + 0.5 * (now_sec * 2.4).sin()) as f32;
+
+        // Sample live RAM every 1s for the telemetry sparkline
+        if self.last_sample_at.elapsed() >= Duration::from_millis(950) {
+            let (mem_pct, _, _) = live_memory_usage();
+            if self.mem_history.len() >= 48 {
+                self.mem_history.pop_front();
+            }
+            self.mem_history.push_back(mem_pct as f32);
+            self.last_sample_at = Instant::now();
+        }
+
+        let in_tab_transition = (now_sec - self.last_tab_switch) < 0.24;
+        if self.in_flight_id.is_some() || in_tab_transition {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        } else {
+            ctx.request_repaint_after(Duration::from_millis(120));
+        }
+
         let active_reapply_count = self
             .state
             .applied_ids
@@ -525,7 +560,7 @@ impl eframe::App for HoneApp {
         let mut trigger_reapply = false;
 
         // Top Command Bar (48px SaaS + Gaming Obsidian Strip)
-        egui::TopBottomPanel::top("top_bar")
+        let top_bar_resp = egui::TopBottomPanel::top("top_bar")
             .frame(
                 egui::Frame::NONE
                     .fill(BG_RAIL)
@@ -553,7 +588,7 @@ impl eframe::App for HoneApp {
                     ui.add_space(4.0);
                     ui.label(
                         RichText::new("HONE-RS")
-                            .size(16.5)
+                            .font(egui::FontId::new(18.0, display_family()))
                             .strong()
                             .color(TEXT_PRIMARY),
                     );
@@ -598,7 +633,6 @@ impl eframe::App for HoneApp {
                             );
                         }
 
-                        // Dry-run sleek switch
                         let mut dry = self.state.dry_run_mode;
                         let sw = toggle_switch(ui, dry, true, AMBER_WARN);
                         if sw.clicked() {
@@ -611,28 +645,59 @@ impl eframe::App for HoneApp {
                                 .size(12.0)
                                 .color(if dry { AMBER_WARN } else { TEXT_SECONDARY }),
                         );
+                        draw_pulse_dot(
+                            ui,
+                            if dry { AMBER_WARN } else { GREEN_OK },
+                            pulse,
+                        );
 
                         ui.add_space(4.0);
 
-                        // Global Quick Reapply Action
-                        let reapply_resp = action_button(
-                            ui,
-                            Some(IconKind::Refresh),
-                            &format!("Reapply ({active_reapply_count})"),
-                            ButtonVariant::Secondary,
-                            !busy && active_reapply_count > 0,
-                        );
-                        if reapply_resp
-                            .on_hover_text(
-                                "Reapply all active optimizations & CTT tweaks after a Windows Update (preserves original rollback snapshots).",
-                            )
-                            .clicked()
-                        {
-                            trigger_reapply = true;
+                        if busy {
+                            draw_spinner(ui, now_sec, ACCENT_GOLD_BRIGHT, 18.0);
+                            ui.label(
+                                RichText::new("Executing...")
+                                    .size(12.0)
+                                    .strong()
+                                    .color(ACCENT_GOLD_BRIGHT),
+                            );
+                        } else {
+                            let reapply_resp = action_button(
+                                ui,
+                                Some(IconKind::Refresh),
+                                &format!("Reapply ({active_reapply_count})"),
+                                ButtonVariant::Secondary,
+                                active_reapply_count > 0,
+                            );
+                            if reapply_resp
+                                .on_hover_text(
+                                    "Reapply all active optimizations & CTT tweaks after a Windows Update (preserves original rollback snapshots).",
+                                )
+                                .clicked()
+                            {
+                                trigger_reapply = true;
+                            }
                         }
                     });
                 });
             });
+
+        // Subtle sweeping gold progress beam on top bar while worker runs
+        if busy {
+            let r = top_bar_resp.response.rect;
+            let bar_w = (r.width() * 0.24).max(120.0);
+            let frac = ((now_sec * 0.85) % 1.0) as f32;
+            let x = r.left() - bar_w + (r.width() + bar_w) * frac;
+            let seg = egui::Rect::from_min_max(
+                Pos2::new(x.max(r.left()), r.bottom() - 2.0),
+                Pos2::new((x + bar_w).min(r.right()), r.bottom()),
+            );
+            ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Foreground,
+                egui::Id::new("top_worker_beam"),
+            ))
+            .rect_filled(seg, CornerRadius::ZERO, ACCENT_GOLD_BRIGHT);
+        }
 
         // Left Navigation Rail (compact cleanly on narrower windows)
         let rail_width = if ctx.screen_rect().width() < 920.0 {
@@ -678,8 +743,11 @@ impl eframe::App for HoneApp {
 
                 for (tab, icon, label, badge) in nav_items {
                     let selected = self.active_tab == tab;
-                    if sidebar_nav_item(ui, icon, label, badge.as_deref(), selected).clicked() {
+                    if sidebar_nav_item(ui, icon, label, badge.as_deref(), selected).clicked()
+                        && self.active_tab != tab
+                    {
                         self.active_tab = tab;
+                        self.last_tab_switch = now_sec;
                     }
                     ui.add_space(4.0);
                 }
@@ -770,7 +838,11 @@ impl eframe::App for HoneApp {
                 });
         }
 
-        // Main Workspace Area
+        // Main Workspace Area with Smooth Tab Entrance Glide
+        let transition_t = ((now_sec - self.last_tab_switch) as f32 / 0.18).clamp(0.0, 1.0);
+        let ease = ease_out_expo(transition_t);
+        let top_glide = (1.0 - ease) * 10.0;
+
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
@@ -780,6 +852,9 @@ impl eframe::App for HoneApp {
             .show(ctx, |ui| {
                 let bound_w = ui.available_width().max(260.0);
                 ui.set_max_width(bound_w);
+                if top_glide > 0.25 {
+                    ui.add_space(top_glide);
+                }
                 match self.active_tab {
                     NavTab::Home => self.render_home(ctx, ui),
                     NavTab::Roadmap => self.render_roadmap(ctx, ui),
@@ -885,22 +960,25 @@ fn sidebar_nav_item(
     let (rect, response) = ui.allocate_exact_size(desired, Sense::click());
 
     if ui.is_rect_visible(rect) {
-        let hovered = response.hovered();
-        let bg = if selected {
-            ACCENT_GOLD_BG
-        } else if hovered {
-            BG_HOVER
-        } else {
-            Color32::TRANSPARENT
-        };
-        let border = if selected {
-            ACCENT_GOLD_BORDER
-        } else {
-            Color32::TRANSPARENT
-        };
+        let sel_t = ui
+            .ctx()
+            .animate_bool_with_time(response.id.with("sel"), selected, 0.16);
+        let hov_t = ui
+            .ctx()
+            .animate_bool_with_time(response.id.with("hov"), response.hovered(), 0.13);
+
+        let rest_bg = lerp_color(Color32::TRANSPARENT, BG_HOVER, hov_t);
+        let bg = lerp_color(rest_bg, ACCENT_GOLD_BG, sel_t);
+        let border_a = (sel_t * 255.0).round() as u8;
+        let border = Color32::from_rgba_unmultiplied(
+            ACCENT_GOLD_BORDER.r(),
+            ACCENT_GOLD_BORDER.g(),
+            ACCENT_GOLD_BORDER.b(),
+            border_a,
+        );
 
         ui.painter().rect_filled(rect, CornerRadius::same(8), bg);
-        if border != Color32::TRANSPARENT {
+        if border_a > 4 {
             ui.painter().rect_stroke(
                 rect,
                 CornerRadius::same(8),
@@ -909,40 +987,37 @@ fn sidebar_nav_item(
             );
         }
 
-        // Left active indicator bar
-        if selected {
-            let bar = egui::Rect::from_min_size(
-                Pos2::new(rect.left() + 2.0, rect.top() + 8.0),
-                Vec2::new(3.0, rect.height() - 16.0),
+        // Animated left accent indicator bar
+        if sel_t > 0.05 {
+            let bar_h = (rect.height() - 16.0) * sel_t;
+            let bar = egui::Rect::from_center_size(
+                Pos2::new(rect.left() + 3.5, rect.center().y),
+                Vec2::new(3.0, bar_h.max(4.0)),
             );
             ui.painter().rect_filled(bar, CornerRadius::same(2), ACCENT_GOLD);
         }
 
-        let fg = if selected {
-            TEXT_PRIMARY
-        } else if hovered {
-            TEXT_PRIMARY
-        } else {
-            TEXT_SECONDARY
-        };
-        let icon_color = if selected {
-            ACCENT_GOLD_BRIGHT
-        } else if hovered {
-            TEXT_PRIMARY
-        } else {
-            TEXT_MUTED
-        };
+        let fg = lerp_color(
+            lerp_color(TEXT_SECONDARY, TEXT_PRIMARY, hov_t),
+            TEXT_PRIMARY,
+            sel_t,
+        );
+        let icon_color = lerp_color(
+            lerp_color(TEXT_MUTED, TEXT_PRIMARY, hov_t),
+            ACCENT_GOLD_BRIGHT,
+            sel_t,
+        );
 
         draw_icon(
             ui.painter(),
-            Pos2::new(rect.left() + 18.0, rect.center().y),
+            Pos2::new(rect.left() + 18.0 + 1.5 * hov_t, rect.center().y),
             14.5,
             icon,
             icon_color,
         );
 
         ui.painter().text(
-            Pos2::new(rect.left() + 34.0, rect.center().y),
+            Pos2::new(rect.left() + 34.0 + 1.5 * hov_t, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
             egui::FontId::new(13.0, egui::FontFamily::Proportional),
@@ -955,7 +1030,7 @@ fn sidebar_nav_item(
                 egui::Align2::RIGHT_CENTER,
                 b,
                 egui::FontId::new(11.0, egui::FontFamily::Monospace),
-                if selected { ACCENT_GOLD_BRIGHT } else { TEXT_MUTED },
+                lerp_color(TEXT_MUTED, ACCENT_GOLD_BRIGHT, sel_t),
             );
         }
     }

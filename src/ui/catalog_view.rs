@@ -1,10 +1,10 @@
 use super::theme::{
     action_button, card_frame, draw_icon, filter_chip, icon_button_compact, inset_frame,
-    page_header, pill_badge_outlined, responsive_grid, risk_badge, section_overline, toggle_switch,
-    ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG, ACCENT_GOLD, ACCENT_GOLD_BRIGHT,
-    AMBER_BG, AMBER_BORDER, AMBER_WARN, BG_CARD, BG_CARD_ALT, BG_CONSOLE, BORDER_HAIRLINE,
-    GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG, RED_BORDER, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY,
-    TEXT_SECONDARY,
+    page_header, pill_badge_outlined, responsive_grid, risk_badge, section_overline,
+    show_luminous_card, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
+    ACCENT_GOLD, ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER, AMBER_WARN, BG_CARD, BG_CARD_ALT,
+    BG_CONSOLE, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG,
+    RED_BORDER, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::{describe_action, HoneApp, StateFilter};
 use crate::engine::actions_for_id;
@@ -264,12 +264,15 @@ impl HoneApp {
             BORDER_HAIRLINE
         };
 
-        egui::Frame::NONE
-            .fill(if is_applied { BG_CARD_ALT } else { BG_CARD })
-            .stroke(Stroke::new(1.0_f32, border))
-            .corner_radius(CornerRadius::same(12))
-            .inner_margin(Margin::same(16))
-            .show(ui, |ui| {
+        show_luminous_card(
+            ui,
+            egui::Id::new(("opt_card", &opt.id)),
+            if is_applied { BG_CARD_ALT } else { BG_CARD },
+            border,
+            if is_applied { GREEN_OK } else { BORDER_STRONG },
+            if is_applied { Some(GREEN_OK) } else { None },
+            16,
+            |ui| {
                 let row_w = ui.available_width().max(180.0);
                 let title_w = (row_w - 60.0).max(120.0);
                 ui.horizontal_top(|ui| {
@@ -494,6 +497,7 @@ impl HoneApp {
                             }
                         });
                 }
-            });
+            },
+        );
     }
 }

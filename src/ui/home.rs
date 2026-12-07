@@ -1,10 +1,11 @@
 use super::theme::{
-    action_button, card_frame, draw_icon, health_ring, inset_frame, key_value_row, page_header,
-    pill_badge_outlined, progress_bar, responsive_grid, risk_badge, section_overline,
-    toggle_switch, two_col_responsive, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_GOLD,
-    ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER, AMBER_WARN,
-    BG_CARD, BG_CARD_ALT, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK,
-    RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    action_button, card_frame, display_family, draw_icon, draw_pulse_dot, health_ring, inset_frame,
+    key_value_row, live_sparkline, page_header, pill_badge_outlined, progress_bar, responsive_grid,
+    risk_badge, section_overline, show_luminous_card, toggle_switch, two_col_responsive,
+    ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER,
+    ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER, AMBER_WARN, BG_CARD, BG_CARD_ALT, BORDER_HAIRLINE,
+    BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY,
+    TEXT_SECONDARY,
 };
 use super::HoneApp;
 use crate::checks::live_memory_usage;
@@ -45,6 +46,9 @@ impl HoneApp {
         let top_plan_title = current_plan.as_ref().map(|p| p.preset_title).unwrap_or("Basic");
 
         let viewport_w = ui.available_width().max(260.0);
+        let pulse = (0.5 + 0.5 * (ctx.input(|i| i.time) * 2.4).sin()) as f32;
+        let mem_samples: Vec<f32> = self.mem_history.iter().copied().collect();
+        let mut switch_to_presets = false;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -66,226 +70,276 @@ impl HoneApp {
                         820.0,
                         14.0,
                         |col| {
-                            card_frame(BORDER_HAIRLINE).show(col, |ui| {
-                                let ring_color = if !guardrail_warnings.is_empty() {
-                                    AMBER_WARN
-                                } else if score >= 75 {
-                                    GREEN_OK
-                                } else {
-                                    ACCENT_GOLD
-                                };
-
-                                ui.horizontal_top(|ui| {
-                                    health_ring(ui, score, ring_color, 88.0);
-                                    ui.add_space(10.0);
-                                    ui.vertical(|ui| {
-                                        let inner_w = ui.available_width().max(140.0);
-                                        ui.set_max_width(inner_w);
-                                        section_overline(ui, "Optimization Health");
-                                        ui.add_space(2.0);
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(health_label)
-                                                    .size(17.5)
-                                                    .strong()
-                                                    .color(TEXT_PRIMARY),
-                                            )
-                                            .wrap(),
-                                        );
-                                        ui.add_space(4.0);
-                                        ui.add(
-                                            egui::Label::new(
-                                                RichText::new(format!(
-                                                    "{} active · {} snapshots · {} reboot pending",
-                                                    active_reapply_count,
-                                                    self.snapshots.len(),
-                                                    self.state.pending_restart_ids.len()
-                                                ))
-                                                .size(11.5)
-                                                .monospace()
-                                                .color(TEXT_SECONDARY),
-                                            )
-                                            .wrap(),
-                                        );
-                                        ui.add_space(6.0);
-                                        ui.horizontal_wrapped(|ui| {
-                                            if self.state.baseline_backup_taken
-                                                || !self.snapshots.is_empty()
-                                            {
-                                                pill_badge_outlined(
-                                                    ui,
-                                                    "Rollback Protected",
-                                                    GREEN_BG,
-                                                    GREEN_BORDER,
-                                                    Color32::from_rgb(134, 239, 172),
-                                                );
-                                            } else {
-                                                pill_badge_outlined(
-                                                    ui,
-                                                    "Backup Recommended",
-                                                    AMBER_BG,
-                                                    AMBER_BORDER,
-                                                    ACCENT_GOLD_BRIGHT,
-                                                );
-                                            }
-                                            if self.state.dry_run_mode {
-                                                pill_badge_outlined(
-                                                    ui,
-                                                    "Simulation Mode",
-                                                    AMBER_BG,
-                                                    AMBER_BORDER,
-                                                    AMBER_WARN,
-                                                );
-                                            }
-                                        });
-                                    });
-                                });
-
-                                if !guardrail_warnings.is_empty() {
-                                    ui.add_space(10.0);
-                                    egui::Frame::NONE
-                                        .fill(AMBER_BG)
-                                        .stroke(Stroke::new(1.0_f32, AMBER_BORDER))
-                                        .corner_radius(CornerRadius::same(8))
-                                        .inner_margin(Margin::symmetric(10, 8))
-                                        .show(ui, |ui| {
-                                            ui.horizontal_top(|ui| {
-                                                let (ic_r, _) = ui.allocate_exact_size(
-                                                    Vec2::splat(16.0),
-                                                    egui::Sense::hover(),
-                                                );
-                                                draw_icon(
-                                                    ui.painter(),
-                                                    ic_r.center(),
-                                                    14.0,
-                                                    IconKind::Alert,
-                                                    AMBER_WARN,
-                                                );
-                                                ui.add(
-                                                    egui::Label::new(
-                                                        RichText::new(format!(
-                                                            "{} active tweak(s) conflict with your guardrails ({})",
-                                                            guardrail_warnings.len(),
-                                                            guardrail_warnings[0]
-                                                        ))
-                                                        .size(11.5)
-                                                        .color(Color32::from_rgb(252, 211, 77)),
-                                                    )
-                                                    .wrap(),
-                                                );
+                            let ring_color = if !guardrail_warnings.is_empty() {
+                                AMBER_WARN
+                            } else if score >= 75 {
+                                GREEN_OK
+                            } else {
+                                ACCENT_GOLD
+                            };
+                            show_luminous_card(
+                                col,
+                                egui::Id::new("hero_health_card"),
+                                BG_CARD,
+                                BORDER_HAIRLINE,
+                                BORDER_STRONG,
+                                Some(ring_color),
+                                18,
+                                |ui| {
+                                    ui.horizontal_top(|ui| {
+                                        health_ring(ui, score, ring_color, 90.0);
+                                        ui.add_space(10.0);
+                                        ui.vertical(|ui| {
+                                            let inner_w = ui.available_width().max(140.0);
+                                            ui.set_max_width(inner_w);
+                                            section_overline(ui, "Optimization Health");
+                                            ui.add_space(2.0);
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(health_label)
+                                                        .font(egui::FontId::new(18.5, display_family()))
+                                                        .strong()
+                                                        .color(TEXT_PRIMARY),
+                                                )
+                                                .wrap(),
+                                            );
+                                            ui.add_space(4.0);
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(format!(
+                                                        "{} active · {} snapshots · {} reboot pending",
+                                                        active_reapply_count,
+                                                        self.snapshots.len(),
+                                                        self.state.pending_restart_ids.len()
+                                                    ))
+                                                    .size(11.5)
+                                                    .monospace()
+                                                    .color(TEXT_SECONDARY),
+                                                )
+                                                .wrap(),
+                                            );
+                                            ui.add_space(6.0);
+                                            ui.horizontal_wrapped(|ui| {
+                                                if self.state.baseline_backup_taken
+                                                    || !self.snapshots.is_empty()
+                                                {
+                                                    pill_badge_outlined(
+                                                        ui,
+                                                        "Rollback Protected",
+                                                        GREEN_BG,
+                                                        GREEN_BORDER,
+                                                        Color32::from_rgb(134, 239, 172),
+                                                    );
+                                                } else {
+                                                    pill_badge_outlined(
+                                                        ui,
+                                                        "Backup Recommended",
+                                                        AMBER_BG,
+                                                        AMBER_BORDER,
+                                                        ACCENT_GOLD_BRIGHT,
+                                                    );
+                                                }
+                                                if self.state.dry_run_mode {
+                                                    pill_badge_outlined(
+                                                        ui,
+                                                        "Simulation Mode",
+                                                        AMBER_BG,
+                                                        AMBER_BORDER,
+                                                        AMBER_WARN,
+                                                    );
+                                                }
                                             });
                                         });
-                                }
+                                    });
 
-                                ui.add_space(12.0);
-                                ui.horizontal_wrapped(|ui| {
-                                    let apply_label = if busy {
-                                        "Working...".to_string()
-                                    } else if top_apply_ids.is_empty() {
-                                        format!("{top_plan_title} Plan Active")
-                                    } else {
-                                        format!("Apply {} (+{})", top_plan_title, top_apply_ids.len())
-                                    };
-                                    if action_button(
-                                        ui,
-                                        Some(IconKind::Zap),
-                                        &apply_label,
-                                        ButtonVariant::Primary,
-                                        !busy && !top_apply_ids.is_empty(),
-                                    )
-                                    .clicked()
-                                    {
-                                        apply_guided =
-                                            Some((top_plan_title, top_apply_ids.clone()));
+                                    if !guardrail_warnings.is_empty() {
+                                        ui.add_space(10.0);
+                                        egui::Frame::NONE
+                                            .fill(AMBER_BG)
+                                            .stroke(Stroke::new(1.0_f32, AMBER_BORDER))
+                                            .corner_radius(CornerRadius::same(8))
+                                            .inner_margin(Margin::symmetric(10, 8))
+                                            .show(ui, |ui| {
+                                                ui.horizontal_top(|ui| {
+                                                    let (ic_r, _) = ui.allocate_exact_size(
+                                                        Vec2::splat(16.0),
+                                                        egui::Sense::hover(),
+                                                    );
+                                                    draw_icon(
+                                                        ui.painter(),
+                                                        ic_r.center(),
+                                                        14.0,
+                                                        IconKind::Alert,
+                                                        AMBER_WARN,
+                                                    );
+                                                    ui.add(
+                                                        egui::Label::new(
+                                                            RichText::new(format!(
+                                                                "{} active tweak(s) conflict with your guardrails ({})",
+                                                                guardrail_warnings.len(),
+                                                                guardrail_warnings[0]
+                                                            ))
+                                                            .size(11.5)
+                                                            .color(Color32::from_rgb(252, 211, 77)),
+                                                        )
+                                                        .wrap(),
+                                                    );
+                                                });
+                                            });
                                     }
 
-                                    let reapply_lbl = format!("Reapply ({active_reapply_count})");
-                                    if action_button(
-                                        ui,
-                                        Some(IconKind::Refresh),
-                                        &reapply_lbl,
-                                        ButtonVariant::Secondary,
-                                        !busy && active_reapply_count > 0,
-                                    )
-                                    .on_hover_text(
-                                        "Re-applies all active optimizations & CTT tweaks after Windows Updates while keeping original rollback snapshots.",
-                                    )
-                                    .clicked()
-                                    {
-                                        trigger_reapply = true;
-                                    }
+                                    ui.add_space(12.0);
+                                    ui.horizontal_wrapped(|ui| {
+                                        if top_apply_ids.is_empty() {
+                                            if action_button(
+                                                ui,
+                                                Some(IconKind::Presets),
+                                                "Explore Presets",
+                                                ButtonVariant::Success,
+                                                !busy,
+                                            )
+                                            .clicked()
+                                            {
+                                                switch_to_presets = true;
+                                            }
+                                        } else {
+                                            let apply_label = if busy {
+                                                "Applying...".to_string()
+                                            } else {
+                                                format!(
+                                                    "Apply {} (+{})",
+                                                    top_plan_title,
+                                                    top_apply_ids.len()
+                                                )
+                                            };
+                                            if action_button(
+                                                ui,
+                                                Some(IconKind::Zap),
+                                                &apply_label,
+                                                ButtonVariant::Primary,
+                                                !busy,
+                                            )
+                                            .clicked()
+                                            {
+                                                apply_guided =
+                                                    Some((top_plan_title, top_apply_ids.clone()));
+                                            }
+                                        }
 
-                                    if action_button(
-                                        ui,
-                                        Some(IconKind::Download),
-                                        "Export Backup",
-                                        ButtonVariant::Success,
-                                        !busy,
-                                    )
-                                    .clicked()
-                                    {
-                                        start_backup = true;
-                                    }
-                                });
-                            });
+                                        let reapply_lbl = format!("Reapply ({active_reapply_count})");
+                                        if action_button(
+                                            ui,
+                                            Some(IconKind::Refresh),
+                                            &reapply_lbl,
+                                            ButtonVariant::Secondary,
+                                            !busy && active_reapply_count > 0,
+                                        )
+                                        .on_hover_text(
+                                            "Re-applies all active optimizations & CTT tweaks after Windows Updates while keeping original rollback snapshots.",
+                                        )
+                                        .clicked()
+                                        {
+                                            trigger_reapply = true;
+                                        }
+
+                                        if action_button(
+                                            ui,
+                                            Some(IconKind::Download),
+                                            "Export Backup",
+                                            ButtonVariant::Secondary,
+                                            !busy,
+                                        )
+                                        .clicked()
+                                        {
+                                            start_backup = true;
+                                        }
+                                    });
+                                },
+                            );
                         },
                         |col| {
-                            card_frame(BORDER_HAIRLINE).show(col, |ui| {
-                                section_overline(ui, "Hardware & OS Telemetry");
-                                ui.add_space(8.0);
-                                key_value_row(
-                                    ui,
-                                    "Operating System",
-                                    &self.caps.os_display,
-                                    false,
-                                    TEXT_PRIMARY,
-                                );
-                                ui.add_space(5.0);
-                                key_value_row(
-                                    ui,
-                                    "Processor",
-                                    if self.caps.cpu_name.is_empty() {
-                                        "Detected CPU"
-                                    } else {
-                                        &self.caps.cpu_name
-                                    },
-                                    false,
-                                    TEXT_PRIMARY,
-                                );
-                                ui.add_space(5.0);
-                                let gpu_text = if self.caps.gpu_names.is_empty() {
-                                    "Standard Display Adapter".to_string()
-                                } else {
-                                    self.caps.gpu_names.join(" · ")
-                                };
-                                key_value_row(ui, "Graphics", &gpu_text, false, TEXT_PRIMARY);
-                                ui.add_space(5.0);
-                                key_value_row(
-                                    ui,
-                                    "Privilege",
-                                    if self.caps.is_admin {
-                                        "Elevated Admin"
-                                    } else {
-                                        "Standard User"
-                                    },
-                                    false,
-                                    if self.caps.is_admin { GREEN_OK } else { AMBER_WARN },
-                                );
-                                ui.add_space(10.0);
-                                inset_frame().show(ui, |ui| {
+                            show_luminous_card(
+                                col,
+                                egui::Id::new("hero_telemetry_card"),
+                                BG_CARD,
+                                BORDER_HAIRLINE,
+                                BORDER_STRONG,
+                                Some(ACCENT_CYAN),
+                                18,
+                                |ui| {
+                                    ui.horizontal(|ui| {
+                                        section_overline(ui, "Hardware & OS Telemetry");
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(Align::Center),
+                                            |ui| {
+                                                ui.label(
+                                                    RichText::new("LIVE")
+                                                        .size(10.0)
+                                                        .monospace()
+                                                        .strong()
+                                                        .color(ACCENT_CYAN),
+                                                );
+                                                draw_pulse_dot(ui, ACCENT_CYAN, pulse);
+                                            },
+                                        );
+                                    });
+                                    ui.add_space(6.0);
                                     key_value_row(
                                         ui,
-                                        "System Memory",
-                                        &format!(
-                                            "{mem_used:.1} / {mem_total:.1} GB ({mem_pct}%)"
-                                        ),
-                                        true,
-                                        ACCENT_CYAN,
+                                        "Operating System",
+                                        &self.caps.os_display,
+                                        false,
+                                        TEXT_PRIMARY,
                                     );
-                                    ui.add_space(6.0);
-                                    progress_bar(ui, (mem_pct as f32) / 100.0, ACCENT_CYAN, 6.0);
-                                });
-                            });
+                                    ui.add_space(4.0);
+                                    key_value_row(
+                                        ui,
+                                        "Processor",
+                                        if self.caps.cpu_name.is_empty() {
+                                            "Detected CPU"
+                                        } else {
+                                            &self.caps.cpu_name
+                                        },
+                                        false,
+                                        TEXT_PRIMARY,
+                                    );
+                                    ui.add_space(4.0);
+                                    let gpu_text = if self.caps.gpu_names.is_empty() {
+                                        "Standard Display Adapter".to_string()
+                                    } else {
+                                        self.caps.gpu_names.join(" · ")
+                                    };
+                                    key_value_row(ui, "Graphics", &gpu_text, false, TEXT_PRIMARY);
+                                    ui.add_space(4.0);
+                                    key_value_row(
+                                        ui,
+                                        "Privilege",
+                                        if self.caps.is_admin {
+                                            "Elevated Admin"
+                                        } else {
+                                            "Standard User"
+                                        },
+                                        false,
+                                        if self.caps.is_admin { GREEN_OK } else { AMBER_WARN },
+                                    );
+                                    ui.add_space(10.0);
+                                    inset_frame().show(ui, |ui| {
+                                        key_value_row(
+                                            ui,
+                                            "Memory Usage",
+                                            &format!(
+                                                "{mem_used:.1} / {mem_total:.1} GB ({mem_pct}%)"
+                                            ),
+                                            true,
+                                            ACCENT_CYAN,
+                                        );
+                                        ui.add_space(6.0);
+                                        live_sparkline(ui, &mem_samples, ACCENT_CYAN, 38.0, pulse);
+                                        ui.add_space(5.0);
+                                        progress_bar(ui, (mem_pct as f32) / 100.0, ACCENT_CYAN, 4.5);
+                                    });
+                                },
+                            );
                         },
                     );
 
@@ -357,19 +411,19 @@ impl HoneApp {
                             })
                             .unwrap_or((0, 0, 0));
 
-                        egui::Frame::NONE
-                            .fill(if selected { BG_CARD_ALT } else { BG_CARD })
-                            .stroke(Stroke::new(
-                                1.0_f32,
-                                if selected { accent } else { BORDER_HAIRLINE },
-                            ))
-                            .corner_radius(CornerRadius::same(12))
-                            .inner_margin(Margin::same(16))
-                            .show(cell, |ui| {
+                        show_luminous_card(
+                            cell,
+                            egui::Id::new(("home_tier_card", key)),
+                            if selected { BG_CARD_ALT } else { BG_CARD },
+                            if selected { accent } else { BORDER_HAIRLINE },
+                            accent,
+                            if selected { Some(accent) } else { None },
+                            16,
+                            |ui| {
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         RichText::new(title)
-                                            .size(16.0)
+                                            .font(egui::FontId::new(17.5, display_family()))
                                             .strong()
                                             .color(TEXT_PRIMARY),
                                     );
@@ -423,7 +477,8 @@ impl HoneApp {
                                 {
                                     self.guided_profile = key.to_string();
                                 }
-                            });
+                            },
+                        );
                     });
 
                     ui.add_space(20.0);
@@ -647,6 +702,10 @@ impl HoneApp {
                 });
             });
 
+        if switch_to_presets {
+            self.active_tab = super::NavTab::Presets;
+            self.last_tab_switch = ctx.input(|i| i.time);
+        }
         if start_backup {
             match self.store.export_full_backup(&self.state) {
                 Ok(p) => {

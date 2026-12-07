@@ -1,9 +1,10 @@
 use super::theme::{
-    action_button, card_frame, icon_button_compact, inset_frame, page_header, pill_badge_outlined,
-    progress_bar, responsive_grid, risk_badge, section_overline, two_col_responsive, ButtonVariant,
-    IconKind, ACCENT_CYAN, ACCENT_CYAN_BG, ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER,
-    AMBER_WARN, BG_CARD, BG_CARD_ALT, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER,
-    GREEN_OK, RED_BG, RED_BORDER, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    action_button, card_frame, display_family, icon_button_compact, inset_frame, page_header,
+    pill_badge_outlined, progress_bar, responsive_grid, risk_badge, section_overline,
+    show_luminous_card, two_col_responsive, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
+    ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, AMBER_WARN, BG_CARD, BG_CARD_ALT,
+    BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG, RED_BORDER,
+    RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::HoneApp;
 use crate::engine::reset::WINDOWS_RESET_ID;
@@ -11,7 +12,7 @@ use crate::guidance::{build_guided_plan, classify_guidance};
 use crate::model::UserPreset;
 use crate::presets::BUILTIN_PRESETS;
 use chrono::Utc;
-use eframe::egui::{self, Align, Color32, CornerRadius, Margin, RichText, Stroke};
+use eframe::egui::{self, Align, Color32, RichText};
 
 impl HoneApp {
     pub fn render_presets(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -74,25 +75,23 @@ impl HoneApp {
                             _ => (RED_DANGER, RED_BG, RED_BORDER),
                         };
 
-                        egui::Frame::NONE
-                            .fill(BG_CARD)
-                            .stroke(Stroke::new(
-                                1.0_f32,
-                                if active_in_preset == all_supported_ids.len()
-                                    && active_in_preset > 0
-                                {
-                                    accent
-                                } else {
-                                    BORDER_HAIRLINE
-                                },
-                            ))
-                            .corner_radius(CornerRadius::same(12))
-                            .inner_margin(Margin::same(18))
-                            .show(cell, |ui| {
+                        show_luminous_card(
+                            cell,
+                            egui::Id::new(("preset_tier_card", p.key)),
+                            BG_CARD,
+                            if active_in_preset == all_supported_ids.len() && active_in_preset > 0 {
+                                accent
+                            } else {
+                                BORDER_HAIRLINE
+                            },
+                            accent,
+                            Some(accent),
+                            18,
+                            |ui| {
                                 ui.horizontal(|ui| {
                                     ui.label(
                                         RichText::new(p.title)
-                                            .size(17.5)
+                                            .font(egui::FontId::new(19.0, display_family()))
                                             .strong()
                                             .color(TEXT_PRIMARY),
                                     );
@@ -208,7 +207,8 @@ impl HoneApp {
                                         self.expanded_presets.insert(p.key.to_string());
                                     }
                                 }
-                            });
+                            },
+                        );
                     });
 
                     // Expanded preset breakdown drawer
