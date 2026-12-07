@@ -1,9 +1,9 @@
 use super::theme::{
     action_button, card_frame, filter_chip, page_header, pill_badge_outlined, progress_bar,
-    section_overline, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
-    ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, AMBER_WARN, BG_CARD, BG_CARD_ALT,
-    BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG, RED_BORDER,
-    RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    responsive_grid, section_overline, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN,
+    ACCENT_CYAN_BG, ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, AMBER_WARN, BG_CARD,
+    BG_CARD_ALT, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG, GREEN_BORDER, GREEN_OK, RED_BG,
+    RED_BORDER, RED_DANGER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::HoneApp;
 use crate::engine::ctt::snapshot_id_for_ctt;
@@ -12,7 +12,7 @@ use crate::guide::{
     GuideQuickAction, GuideRiskLevel, GUIDE_PHASES,
 };
 use crate::model::OptimizationDef;
-use eframe::egui::{self, Color32, CornerRadius, Margin, RichText, Stroke};
+use eframe::egui::{self, Align, Color32, CornerRadius, Margin, RichText, Stroke, Vec2};
 
 impl HoneApp {
     pub fn render_roadmap(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -21,57 +21,78 @@ impl HoneApp {
         let mut toggle_ctt: Option<String> = None;
         let mut batch_apply: Option<(String, Vec<String>)> = None;
 
+        let viewport_w = ui.available_width().max(260.0);
+
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                page_header(
-                    ui,
-                    "Fresh Windows Setup Roadmap",
-                    "Recommended 6-phase setup sequence from safety backup and GPU drivers through advanced tuning.",
-                );
+                let content_w = (viewport_w - 14.0).max(240.0);
+                ui.vertical(|ui| {
+                    ui.set_width(content_w);
+                    ui.set_max_width(content_w);
 
-                // Phase Stepper Rail
-                ui.horizontal_wrapped(|ui| {
-                    for (idx, phase) in GUIDE_PHASES.iter().enumerate() {
-                        let (done, total) = phase_completion(
-                            phase,
-                            &self.catalog,
-                            &self.caps,
-                            &self.state.applied_ids,
-                            &self.state.completed_guide_steps,
-                        );
-                        let active = self.state.active_guide_phase == idx;
-                        let lbl = format!("{}. {}  ({done}/{total})", phase.step_number, phase.title);
-                        if filter_chip(ui, active, &lbl).clicked() {
-                            self.state.active_guide_phase = idx;
-                            let _ = self.store.save_state(&self.state);
+                    page_header(
+                        ui,
+                        "Fresh Windows Setup Roadmap",
+                        "Recommended 6-phase setup sequence from safety backup and GPU drivers through advanced tuning.",
+                    );
+
+                    ui.horizontal_wrapped(|ui| {
+                        for (idx, phase) in GUIDE_PHASES.iter().enumerate() {
+                            let (done, total) = phase_completion(
+                                phase,
+                                &self.catalog,
+                                &self.caps,
+                                &self.state.applied_ids,
+                                &self.state.completed_guide_steps,
+                            );
+                            let active = self.state.active_guide_phase == idx;
+                            let lbl = format!(
+                                "{}. {}  ({done}/{total})",
+                                phase.step_number, phase.title
+                            );
+                            if filter_chip(ui, active, &lbl).clicked() {
+                                self.state.active_guide_phase = idx;
+                                let _ = self.store.save_state(&self.state);
+                            }
                         }
-                    }
-                });
-                ui.add_space(14.0);
+                    });
+                    ui.add_space(14.0);
 
-                let idx = clamp_guide_phase(self.state.active_guide_phase);
-                let phase = &GUIDE_PHASES[idx];
-                let (done, total) = phase_completion(
-                    phase,
-                    &self.catalog,
-                    &self.caps,
-                    &self.state.applied_ids,
-                    &self.state.completed_guide_steps,
-                );
+                    let idx = clamp_guide_phase(self.state.active_guide_phase);
+                    let phase = &GUIDE_PHASES[idx];
+                    let (done, total) = phase_completion(
+                        phase,
+                        &self.catalog,
+                        &self.caps,
+                        &self.state.applied_ids,
+                        &self.state.completed_guide_steps,
+                    );
 
-                let (risk_color, risk_bg, risk_border) = match phase.risk {
-                    GuideRiskLevel::Safe => (GREEN_OK, GREEN_BG, GREEN_BORDER),
-                    GuideRiskLevel::Low => (ACCENT_CYAN, ACCENT_CYAN_BG, Color32::from_rgb(30, 68, 92)),
-                    GuideRiskLevel::Moderate => (ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER),
-                    GuideRiskLevel::High => (RED_DANGER, RED_BG, RED_BORDER),
-                };
+                    let (risk_color, risk_bg, risk_border) = match phase.risk {
+                        GuideRiskLevel::Safe => (GREEN_OK, GREEN_BG, GREEN_BORDER),
+                        GuideRiskLevel::Low => {
+                            (ACCENT_CYAN, ACCENT_CYAN_BG, Color32::from_rgb(30, 68, 92))
+                        }
+                        GuideRiskLevel::Moderate => {
+                            (ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER)
+                        }
+                        GuideRiskLevel::High => (RED_DANGER, RED_BG, RED_BORDER),
+                    };
 
-                // Phase Summary Header Card
-                card_frame(BORDER_HAIRLINE).show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.vertical(|ui| {
-                            ui.set_max_width((ui.available_width() - 250.0).max(260.0));
+                    card_frame(BORDER_HAIRLINE).show(ui, |ui| {
+                        let card_w = ui.available_width().max(220.0);
+                        let stack_btn = card_w < 560.0;
+                        let ids: Vec<String> = phase
+                            .tweak_entries
+                            .iter()
+                            .filter_map(|e| self.catalog.iter().find(|o| o.id == e.id))
+                            .filter(|o| self.caps.supports_optimization(o))
+                            .map(|o| o.id.clone())
+                            .collect();
+                        let show_batch = phase.allow_batch_apply && !phase.tweak_entries.is_empty();
+
+                        if stack_btn || !show_batch {
                             ui.horizontal_wrapped(|ui| {
                                 pill_badge_outlined(
                                     ui,
@@ -80,7 +101,13 @@ impl HoneApp {
                                     ACCENT_GOLD_BORDER,
                                     ACCENT_GOLD,
                                 );
-                                pill_badge_outlined(ui, phase.risk.label(), risk_bg, risk_border, risk_color);
+                                pill_badge_outlined(
+                                    ui,
+                                    phase.risk.label(),
+                                    risk_bg,
+                                    risk_border,
+                                    risk_color,
+                                );
                                 pill_badge_outlined(
                                     ui,
                                     &format!("{done}/{total} Completed"),
@@ -90,26 +117,35 @@ impl HoneApp {
                                 );
                             });
                             ui.add_space(8.0);
-                            ui.label(RichText::new(phase.title).size(18.0).strong().color(TEXT_PRIMARY));
-                            ui.add_space(2.0);
-                            ui.label(RichText::new(phase.subtitle).size(13.0).color(TEXT_SECONDARY));
-                            ui.add_space(4.0);
                             ui.label(
-                                RichText::new(format!("Why this order matters: {}", phase.why_this_order))
+                                RichText::new(phase.title)
+                                    .size(18.0)
+                                    .strong()
+                                    .color(TEXT_PRIMARY),
+                            );
+                            ui.add_space(2.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(phase.subtitle)
+                                        .size(13.0)
+                                        .color(TEXT_SECONDARY),
+                                )
+                                .wrap(),
+                            );
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!(
+                                        "Why this order matters: {}",
+                                        phase.why_this_order
+                                    ))
                                     .size(12.0)
                                     .color(TEXT_MUTED),
+                                )
+                                .wrap(),
                             );
-                        });
-
-                        if phase.allow_batch_apply && !phase.tweak_entries.is_empty() {
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                let ids: Vec<String> = phase
-                                    .tweak_entries
-                                    .iter()
-                                    .filter_map(|e| self.catalog.iter().find(|o| o.id == e.id))
-                                    .filter(|o| self.caps.supports_optimization(o))
-                                    .map(|o| o.id.clone())
-                                    .collect();
+                            if show_batch {
+                                ui.add_space(10.0);
                                 if action_button(
                                     ui,
                                     Some(IconKind::Zap),
@@ -119,99 +155,159 @@ impl HoneApp {
                                 )
                                 .clicked()
                                 {
-                                    batch_apply =
-                                        Some((format!("Phase {} {}", phase.step_number, phase.title), ids));
+                                    batch_apply = Some((
+                                        format!("Phase {} {}", phase.step_number, phase.title),
+                                        ids,
+                                    ));
                                 }
+                            }
+                        } else {
+                            let left_w = (card_w - 230.0).max(200.0);
+                            ui.horizontal_top(|ui| {
+                                ui.allocate_ui_with_layout(
+                                    Vec2::new(left_w, 0.0),
+                                    egui::Layout::top_down(Align::Min),
+                                    |ui| {
+                                        ui.set_width(left_w);
+                                        ui.set_max_width(left_w);
+                                        ui.horizontal_wrapped(|ui| {
+                                            pill_badge_outlined(
+                                                ui,
+                                                &format!("Phase {} of 6", phase.step_number),
+                                                ACCENT_GOLD_BG,
+                                                ACCENT_GOLD_BORDER,
+                                                ACCENT_GOLD,
+                                            );
+                                            pill_badge_outlined(
+                                                ui,
+                                                phase.risk.label(),
+                                                risk_bg,
+                                                risk_border,
+                                                risk_color,
+                                            );
+                                            pill_badge_outlined(
+                                                ui,
+                                                &format!("{done}/{total} Completed"),
+                                                BG_CARD_ALT,
+                                                BORDER_HAIRLINE,
+                                                TEXT_SECONDARY,
+                                            );
+                                        });
+                                        ui.add_space(8.0);
+                                        ui.label(
+                                            RichText::new(phase.title)
+                                                .size(18.0)
+                                                .strong()
+                                                .color(TEXT_PRIMARY),
+                                        );
+                                        ui.add_space(2.0);
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(phase.subtitle)
+                                                    .size(13.0)
+                                                    .color(TEXT_SECONDARY),
+                                            )
+                                            .wrap(),
+                                        );
+                                        ui.add_space(4.0);
+                                        ui.add(
+                                            egui::Label::new(
+                                                RichText::new(format!(
+                                                    "Why this order matters: {}",
+                                                    phase.why_this_order
+                                                ))
+                                                .size(12.0)
+                                                .color(TEXT_MUTED),
+                                            )
+                                            .wrap(),
+                                        );
+                                    },
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(Align::Center),
+                                    |ui| {
+                                        if action_button(
+                                            ui,
+                                            Some(IconKind::Zap),
+                                            &format!("Apply Supported ({})", ids.len()),
+                                            ButtonVariant::Primary,
+                                            self.in_flight_id.is_none() && !ids.is_empty(),
+                                        )
+                                        .clicked()
+                                        {
+                                            batch_apply = Some((
+                                                format!(
+                                                    "Phase {} {}",
+                                                    phase.step_number, phase.title
+                                                ),
+                                                ids,
+                                            ));
+                                        }
+                                    },
+                                );
                             });
                         }
+
+                        ui.add_space(12.0);
+                        let frac = if total == 0 {
+                            0.0
+                        } else {
+                            done as f32 / total as f32
+                        };
+                        progress_bar(ui, frac, risk_color, 6.0);
                     });
-                    ui.add_space(12.0);
-                    let frac = if total == 0 { 0.0 } else { done as f32 / total as f32 };
-                    progress_bar(ui, frac, risk_color, 6.0);
-                });
 
-                ui.add_space(18.0);
+                    ui.add_space(18.0);
 
-                // Checklist & Quick Actions
-                let checklist = checklist_for_phase(phase.key, &self.caps);
-                if !checklist.is_empty() {
-                    section_overline(ui, "Checklist & Quick Actions");
-                    ui.add_space(8.0);
+                    let checklist = checklist_for_phase(phase.key, &self.caps);
+                    if !checklist.is_empty() {
+                        section_overline(ui, "Checklist & Quick Actions");
+                        ui.add_space(8.0);
 
-                    let two_cols = ui.available_width() >= 760.0;
-                    if two_cols {
-                        for chunk in checklist.chunks(2) {
-                            ui.columns(2, |cols| {
-                                for (i, item) in chunk.iter().enumerate() {
-                                    self.render_roadmap_checklist_card(
-                                        &mut cols[i],
-                                        item,
-                                        &mut toggle_ctt,
-                                        &mut quick_run,
-                                    );
-                                }
-                            });
-                            ui.add_space(10.0);
-                        }
-                    } else {
-                        for item in &checklist {
+                        responsive_grid(ui, &checklist, 340.0, 2, 12.0, |cell, _, item| {
                             self.render_roadmap_checklist_card(
-                                ui,
+                                cell,
                                 item,
                                 &mut toggle_ctt,
                                 &mut quick_run,
                             );
-                            ui.add_space(8.0);
-                        }
+                        });
+                        ui.add_space(16.0);
                     }
-                    ui.add_space(12.0);
-                }
 
-                // Phase Optimizations
-                if !phase.tweak_entries.is_empty() {
-                    section_overline(ui, "Phase Optimizations");
-                    ui.add_space(8.0);
-                    let supported_entries: Vec<_> = phase
-                        .tweak_entries
-                        .iter()
-                        .filter_map(|entry| {
-                            self.catalog
-                                .iter()
-                                .find(|o| o.id == entry.id)
-                                .filter(|o| self.caps.supports_optimization(o))
-                                .map(|o| (entry, o.clone()))
-                        })
-                        .collect();
+                    if !phase.tweak_entries.is_empty() {
+                        section_overline(ui, "Phase Optimizations");
+                        ui.add_space(8.0);
+                        let supported_entries: Vec<_> = phase
+                            .tweak_entries
+                            .iter()
+                            .filter_map(|entry| {
+                                self.catalog
+                                    .iter()
+                                    .find(|o| o.id == entry.id)
+                                    .filter(|o| self.caps.supports_optimization(o))
+                                    .map(|o| (entry, o.clone()))
+                            })
+                            .collect();
 
-                    let two_cols = ui.available_width() >= 760.0;
-                    if two_cols {
-                        for chunk in supported_entries.chunks(2) {
-                            ui.columns(2, |cols| {
-                                for (i, (entry, opt)) in chunk.iter().enumerate() {
-                                    self.render_roadmap_opt_card(
-                                        &mut cols[i],
-                                        entry.tier_label,
-                                        entry.note,
-                                        opt,
-                                        &mut toggle_opt,
-                                    );
-                                }
-                            });
-                            ui.add_space(10.0);
-                        }
-                    } else {
-                        for (entry, opt) in &supported_entries {
-                            self.render_roadmap_opt_card(
-                                ui,
-                                entry.tier_label,
-                                entry.note,
-                                opt,
-                                &mut toggle_opt,
-                            );
-                            ui.add_space(8.0);
-                        }
+                        responsive_grid(
+                            ui,
+                            &supported_entries,
+                            340.0,
+                            2,
+                            12.0,
+                            |cell, _, (entry, opt)| {
+                                self.render_roadmap_opt_card(
+                                    cell,
+                                    entry.tier_label,
+                                    entry.note,
+                                    opt,
+                                    &mut toggle_opt,
+                                );
+                            },
+                        );
                     }
-                }
+                });
             });
 
         if let Some((item_id, qa)) = quick_run {
@@ -290,17 +386,44 @@ impl HoneApp {
             .corner_radius(CornerRadius::same(12))
             .inner_margin(Margin::same(16))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_max_width((ui.available_width() - 60.0).max(160.0));
-                        ui.label(RichText::new(&item.title).strong().size(14.0).color(TEXT_PRIMARY));
-                        ui.add_space(3.0);
-                        ui.label(RichText::new(&item.detail).size(12.0).color(TEXT_SECONDARY));
-                    });
+                let row_w = ui.available_width().max(180.0);
+                let title_w = if item.ctt_tweak_id.is_some() {
+                    (row_w - 56.0).max(120.0)
+                } else {
+                    row_w
+                };
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(title_w, 0.0),
+                        egui::Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(title_w);
+                            ui.set_max_width(title_w);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&item.title)
+                                        .strong()
+                                        .size(14.0)
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .wrap(),
+                            );
+                            ui.add_space(3.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&item.detail)
+                                        .size(12.0)
+                                        .color(TEXT_SECONDARY),
+                                )
+                                .wrap(),
+                            );
+                        },
+                    );
                     if let Some(cid) = item.ctt_tweak_id {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             let active = self.state.applied_ids.contains(&snapshot_id_for_ctt(cid));
-                            let resp = toggle_switch(ui, active, self.in_flight_id.is_none(), GREEN_OK);
+                            let resp =
+                                toggle_switch(ui, active, self.in_flight_id.is_none(), GREEN_OK);
                             if resp.clicked() {
                                 *toggle_ctt = Some(cid.to_string());
                             }
@@ -310,7 +433,7 @@ impl HoneApp {
 
                 if item.ctt_tweak_id.is_none() {
                     ui.add_space(10.0);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if let Some(qa) = &item.quick_action {
                             if action_button(
                                 ui,
@@ -362,17 +485,36 @@ impl HoneApp {
             .fill(if is_applied { BG_CARD_ALT } else { BG_CARD })
             .stroke(Stroke::new(
                 1.0_f32,
-                if is_applied { GREEN_BORDER } else { BORDER_HAIRLINE },
+                if is_applied {
+                    GREEN_BORDER
+                } else {
+                    BORDER_HAIRLINE
+                },
             ))
             .corner_radius(CornerRadius::same(12))
             .inner_margin(Margin::same(16))
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_max_width((ui.available_width() - 56.0).max(160.0));
-                        ui.label(RichText::new(&opt.name).strong().size(14.0).color(TEXT_PRIMARY));
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let row_w = ui.available_width().max(180.0);
+                let title_w = (row_w - 54.0).max(120.0);
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(title_w, 0.0),
+                        egui::Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(title_w);
+                            ui.set_max_width(title_w);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&opt.name)
+                                        .strong()
+                                        .size(14.0)
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .wrap(),
+                            );
+                        },
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         let resp =
                             toggle_switch(ui, is_applied, self.in_flight_id.is_none(), GREEN_OK);
                         if resp.clicked() {
@@ -394,7 +536,7 @@ impl HoneApp {
                     }
                 });
                 ui.add_space(6.0);
-                ui.label(RichText::new(note).size(12.0).color(AMBER_WARN));
+                ui.add(egui::Label::new(RichText::new(note).size(12.0).color(AMBER_WARN)).wrap());
             });
     }
 }

@@ -1,12 +1,12 @@
 use super::theme::{
     action_button, card_frame, icon_button_compact, inset_frame, key_value_row, page_header,
-    pill_badge_outlined, section_overline, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
-    BG_CARD, BG_CONSOLE, BORDER_HAIRLINE, BORDER_STRONG, GREEN_OK, RED_DANGER, TEXT_MUTED,
-    TEXT_PRIMARY, TEXT_SECONDARY,
+    pill_badge_outlined, responsive_grid, section_overline, ButtonVariant, IconKind, ACCENT_CYAN,
+    ACCENT_CYAN_BG, BG_CARD, BG_CONSOLE, BORDER_HAIRLINE, BORDER_STRONG, GREEN_OK, RED_DANGER,
+    TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 use super::HoneApp;
 use crate::engine::reset::{reset_def, WINDOWS_RESET_ID};
-use eframe::egui::{self, Align, CornerRadius, Margin, RichText, Stroke};
+use eframe::egui::{self, CornerRadius, Margin, RichText, Stroke};
 
 impl HoneApp {
     pub fn render_safety(&mut self, ctx: &egui::Context, ui: &mut egui::Ui) {
@@ -23,177 +23,194 @@ impl HoneApp {
             .filter(|id| id.as_str() != WINDOWS_RESET_ID)
             .count();
 
+        let viewport_w = ui.available_width().max(260.0);
+
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                page_header(
-                    ui,
-                    "Safety, Rollback Snapshots & Logs",
-                    &format!(
-                        "Every change records its prior Windows value here ({}). Restore single tweaks, reapply after updates, or export JSON backups.",
-                        self.store.data_dir().display()
-                    ),
-                );
+                let content_w = (viewport_w - 14.0).max(240.0);
+                ui.vertical(|ui| {
+                    ui.set_width(content_w);
+                    ui.set_max_width(content_w);
 
-                // Top 3-Column Utility Deck
-                ui.columns(3, |cols| {
-                    // Column 1: Reapply Active Tweaks
-                    card_frame(BORDER_HAIRLINE).show(&mut cols[0], |ui| {
-                        section_overline(ui, "Update Drift Recovery");
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Reapply Applied Changes")
-                                .size(15.5)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Enforce all currently active tweaks again after Windows Updates without touching original rollback snapshots.")
-                                .size(12.0)
-                                .color(TEXT_SECONDARY),
-                        );
-                        ui.add_space(12.0);
-                        if action_button(
-                            ui,
-                            Some(IconKind::Refresh),
-                            &format!("Reapply ({active_reapply_count})"),
-                            ButtonVariant::Primary,
-                            !busy && active_reapply_count > 0,
-                        )
-                        .clicked()
-                        {
-                            trigger_reapply = true;
-                        }
-                    });
-
-                    // Column 2: Full Backup JSON
-                    card_frame(BORDER_HAIRLINE).show(&mut cols[1], |ui| {
-                        section_overline(ui, "Portable Snapshot Bundle");
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Export Full Backup JSON")
-                                .size(15.5)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Save your complete optimization state, custom presets, and pre-tweak Windows snapshot archive to disk.")
-                                .size(12.0)
-                                .color(TEXT_SECONDARY),
-                        );
-                        ui.add_space(12.0);
-                        if action_button(
-                            ui,
-                            Some(IconKind::Download),
-                            "Export Backup JSON",
-                            ButtonVariant::Success,
-                            !busy,
-                        )
-                        .clicked()
-                        {
-                            export_backup = true;
-                        }
-                    });
-
-                    // Column 3: Windows Stock Reset
-                    card_frame(BORDER_HAIRLINE).show(&mut cols[2], |ui| {
-                        section_overline(ui, "Recovery Zone");
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Reset to Windows Stock")
-                                .size(15.5)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Restore power plans, core services, Defender policies, and Windows defaults if an external tool broke your PC.")
-                                .size(12.0)
-                                .color(TEXT_SECONDARY),
-                        );
-                        ui.add_space(12.0);
-                        if action_button(
-                            ui,
-                            Some(IconKind::RotateCcw),
-                            "Reset Windows Defaults",
-                            ButtonVariant::Danger,
-                            !busy,
-                        )
-                        .clicked()
-                        {
-                            trigger_reset = true;
-                        }
-                    });
-                });
-
-                ui.add_space(20.0);
-
-                // Rollback Snapshots Section
-                ui.horizontal(|ui| {
-                    section_overline(ui, "Saved Rollback Snapshots");
-                    pill_badge_outlined(
+                    page_header(
                         ui,
-                        &format!("{}", self.snapshots.len()),
-                        ACCENT_CYAN_BG,
-                        BORDER_STRONG,
-                        ACCENT_CYAN,
+                        "Safety, Rollback Snapshots & Logs",
+                        &format!(
+                            "Every change records its prior Windows value in {}. Restore single tweaks, reapply after updates, or export JSON backups.",
+                            self.store.data_dir().display()
+                        ),
                     );
-                });
-                ui.add_space(8.0);
 
-                if self.snapshots.is_empty() {
-                    card_frame(BORDER_HAIRLINE).show(ui, |ui| {
-                        ui.label(
-                            RichText::new("No rollback snapshots recorded yet.")
-                                .size(14.0)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.add_space(4.0);
-                        ui.label(
-                            RichText::new("Whenever you enable any optimization or CTT tweak, Hone-RS snapshots your original registry keys and service states before making changes.")
-                                .size(12.5)
-                                .color(TEXT_MUTED),
+                    // Top Responsive 3-Column Utility Deck
+                    let utilities = [0_u8, 1, 2];
+                    responsive_grid(ui, &utilities, 250.0, 3, 14.0, |cell, _, kind| match kind {
+                        0 => {
+                            card_frame(BORDER_HAIRLINE).show(cell, |ui| {
+                                section_overline(ui, "Update Drift Recovery");
+                                ui.add_space(4.0);
+                                ui.label(
+                                    RichText::new("Reapply Applied Changes")
+                                        .size(15.5)
+                                        .strong()
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(4.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new("Enforce all currently active tweaks again after Windows Updates without touching original rollback snapshots.")
+                                            .size(12.0)
+                                            .color(TEXT_SECONDARY),
+                                    )
+                                    .wrap(),
+                                );
+                                ui.add_space(12.0);
+                                if action_button(
+                                    ui,
+                                    Some(IconKind::Refresh),
+                                    &format!("Reapply ({active_reapply_count})"),
+                                    ButtonVariant::Primary,
+                                    !busy && active_reapply_count > 0,
+                                )
+                                .clicked()
+                                {
+                                    trigger_reapply = true;
+                                }
+                            });
+                        }
+                        1 => {
+                            card_frame(BORDER_HAIRLINE).show(cell, |ui| {
+                                section_overline(ui, "Portable Snapshot Bundle");
+                                ui.add_space(4.0);
+                                ui.label(
+                                    RichText::new("Export Full Backup JSON")
+                                        .size(15.5)
+                                        .strong()
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(4.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new("Save your complete optimization state, custom presets, and pre-tweak Windows snapshot archive to disk.")
+                                            .size(12.0)
+                                            .color(TEXT_SECONDARY),
+                                    )
+                                    .wrap(),
+                                );
+                                ui.add_space(12.0);
+                                if action_button(
+                                    ui,
+                                    Some(IconKind::Download),
+                                    "Export Backup JSON",
+                                    ButtonVariant::Success,
+                                    !busy,
+                                )
+                                .clicked()
+                                {
+                                    export_backup = true;
+                                }
+                            });
+                        }
+                        _ => {
+                            card_frame(BORDER_HAIRLINE).show(cell, |ui| {
+                                section_overline(ui, "Recovery Zone");
+                                ui.add_space(4.0);
+                                ui.label(
+                                    RichText::new("Reset to Windows Stock")
+                                        .size(15.5)
+                                        .strong()
+                                        .color(TEXT_PRIMARY),
+                                );
+                                ui.add_space(4.0);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new("Restore power plans, core services, Defender policies, and Windows defaults if an external tool broke your PC.")
+                                            .size(12.0)
+                                            .color(TEXT_SECONDARY),
+                                    )
+                                    .wrap(),
+                                );
+                                ui.add_space(12.0);
+                                if action_button(
+                                    ui,
+                                    Some(IconKind::RotateCcw),
+                                    "Reset Windows Defaults",
+                                    ButtonVariant::Danger,
+                                    !busy,
+                                )
+                                .clicked()
+                                {
+                                    trigger_reset = true;
+                                }
+                            });
+                        }
+                    });
+
+                    ui.add_space(20.0);
+
+                    ui.horizontal(|ui| {
+                        section_overline(ui, "Saved Rollback Snapshots");
+                        pill_badge_outlined(
+                            ui,
+                            &format!("{}", self.snapshots.len()),
+                            ACCENT_CYAN_BG,
+                            BORDER_STRONG,
+                            ACCENT_CYAN,
                         );
                     });
-                }
+                    ui.add_space(8.0);
 
-                for snap in &self.snapshots {
-                    egui::Frame::NONE
-                        .fill(BG_CARD)
-                        .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
-                        .corner_radius(CornerRadius::same(10))
-                        .inner_margin(Margin::symmetric(16, 12))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                ui.vertical(|ui| {
-                                    ui.set_max_width((ui.available_width() - 270.0).max(200.0));
-                                    ui.horizontal_wrapped(|ui| {
-                                        ui.label(
-                                            RichText::new(&snap.optimization_name)
-                                                .strong()
-                                                .size(14.0)
-                                                .color(TEXT_PRIMARY),
-                                        );
-                                        pill_badge_outlined(
-                                            ui,
-                                            &format!("{} saved values", snap.actions.len()),
-                                            ACCENT_CYAN_BG,
-                                            BORDER_STRONG,
-                                            ACCENT_CYAN,
-                                        );
-                                    });
-                                    ui.add_space(2.0);
+                    if self.snapshots.is_empty() {
+                        card_frame(BORDER_HAIRLINE).show(ui, |ui| {
+                            ui.label(
+                                RichText::new("No rollback snapshots recorded yet.")
+                                    .size(14.0)
+                                    .strong()
+                                    .color(TEXT_PRIMARY),
+                            );
+                            ui.add_space(4.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new("Whenever you enable any optimization or CTT tweak, Hone-RS snapshots your original registry keys and service states before making changes.")
+                                        .size(12.5)
+                                        .color(TEXT_MUTED),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    }
+
+                    for snap in &self.snapshots {
+                        egui::Frame::NONE
+                            .fill(BG_CARD)
+                            .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
+                            .corner_radius(CornerRadius::same(10))
+                            .inner_margin(Margin::symmetric(16, 12))
+                            .show(ui, |ui| {
+                                ui.horizontal_wrapped(|ui| {
                                     ui.label(
-                                        RichText::new(format!("Recorded at: {}", snap.applied_at))
-                                            .size(11.5)
-                                            .monospace()
-                                            .color(TEXT_MUTED),
+                                        RichText::new(&snap.optimization_name)
+                                            .strong()
+                                            .size(14.0)
+                                            .color(TEXT_PRIMARY),
+                                    );
+                                    pill_badge_outlined(
+                                        ui,
+                                        &format!("{} saved values", snap.actions.len()),
+                                        ACCENT_CYAN_BG,
+                                        BORDER_STRONG,
+                                        ACCENT_CYAN,
                                     );
                                 });
-                                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                ui.add_space(3.0);
+                                ui.label(
+                                    RichText::new(format!("Recorded at: {}", snap.applied_at))
+                                        .size(11.5)
+                                        .monospace()
+                                        .color(TEXT_MUTED),
+                                );
+                                ui.add_space(8.0);
+                                ui.horizontal_wrapped(|ui| {
                                     if action_button(
                                         ui,
                                         Some(IconKind::RotateCcw),
@@ -225,88 +242,99 @@ impl HoneApp {
                                         }
                                     }
                                 });
+
+                                let exp_key = format!("snap_{}", snap.optimization_id);
+                                if self.expanded_details.contains(&exp_key) {
+                                    ui.add_space(8.0);
+                                    egui::Frame::NONE
+                                        .fill(BG_CONSOLE)
+                                        .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
+                                        .corner_radius(CornerRadius::same(6))
+                                        .inner_margin(Margin::symmetric(10, 8))
+                                        .show(ui, |ui| {
+                                            for act in &snap.actions {
+                                                ui.add(
+                                                    egui::Label::new(
+                                                        RichText::new(format!("{act:?}"))
+                                                            .monospace()
+                                                            .size(11.0)
+                                                            .color(TEXT_SECONDARY),
+                                                    )
+                                                    .wrap(),
+                                                );
+                                            }
+                                        });
+                                }
                             });
+                        ui.add_space(8.0);
+                    }
 
-                            let exp_key = format!("snap_{}", snap.optimization_id);
-                            if self.expanded_details.contains(&exp_key) {
-                                ui.add_space(8.0);
-                                egui::Frame::NONE
-                                    .fill(BG_CONSOLE)
-                                    .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
-                                    .corner_radius(CornerRadius::same(6))
-                                    .inner_margin(Margin::symmetric(10, 8))
-                                    .show(ui, |ui| {
-                                        for act in &snap.actions {
-                                            ui.label(
-                                                RichText::new(format!("{act:?}"))
-                                                    .monospace()
-                                                    .size(11.0)
-                                                    .color(TEXT_SECONDARY),
-                                            );
-                                        }
-                                    });
-                            }
+                    ui.add_space(16.0);
+
+                    card_frame(BORDER_HAIRLINE).show(ui, |ui| {
+                        section_overline(ui, "Environment Diagnostics & Activity Console");
+                        ui.add_space(8.0);
+                        inset_frame().show(ui, |ui| {
+                            key_value_row(
+                                ui,
+                                "Platform",
+                                &format!(
+                                    "{} · {} · {:.1} GB RAM",
+                                    self.caps.os_display,
+                                    self.caps.cpu_name,
+                                    self.caps.ram_total_gb
+                                ),
+                                false,
+                                TEXT_PRIMARY,
+                            );
+                            ui.add_space(4.0);
+                            key_value_row(
+                                ui,
+                                "Hardware Checks",
+                                &format!(
+                                    "NVIDIA: {} | AMD: {} | Intel: {} | HDD: {}",
+                                    self.caps.has_nvidia,
+                                    self.caps.has_amd,
+                                    self.caps.has_intel_gpu,
+                                    self.caps.has_hdd
+                                ),
+                                true,
+                                TEXT_SECONDARY,
+                            );
+                            ui.add_space(4.0);
+                            key_value_row(
+                                ui,
+                                "Admin Privilege",
+                                if self.caps.is_admin {
+                                    "Elevated"
+                                } else {
+                                    "Not Elevated"
+                                },
+                                false,
+                                if self.caps.is_admin { GREEN_OK } else { RED_DANGER },
+                            );
                         });
-                    ui.add_space(8.0);
-                }
 
-                ui.add_space(16.0);
-
-                // System Capabilities & Execution Console
-                card_frame(BORDER_HAIRLINE).show(ui, |ui| {
-                    section_overline(ui, "Environment Diagnostics & Activity Console");
-                    ui.add_space(8.0);
-                    inset_frame().show(ui, |ui| {
-                        key_value_row(
-                            ui,
-                            "Platform",
-                            &format!(
-                                "{}  |  {}  |  {:.1} GB RAM",
-                                self.caps.os_display, self.caps.cpu_name, self.caps.ram_total_gb
-                            ),
-                            false,
-                            TEXT_PRIMARY,
-                        );
-                        ui.add_space(4.0);
-                        key_value_row(
-                            ui,
-                            "Hardware Checks",
-                            &format!(
-                                "NVIDIA: {}  |  AMD: {}  |  Intel: {}  |  HDD: {}",
-                                self.caps.has_nvidia,
-                                self.caps.has_amd,
-                                self.caps.has_intel_gpu,
-                                self.caps.has_hdd
-                            ),
-                            true,
-                            TEXT_SECONDARY,
-                        );
-                        ui.add_space(4.0);
-                        key_value_row(
-                            ui,
-                            "Admin Privilege",
-                            if self.caps.is_admin { "Elevated" } else { "Not Elevated" },
-                            false,
-                            if self.caps.is_admin { GREEN_OK } else { RED_DANGER },
-                        );
+                        ui.add_space(10.0);
+                        egui::Frame::NONE
+                            .fill(BG_CONSOLE)
+                            .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
+                            .corner_radius(CornerRadius::same(8))
+                            .inner_margin(Margin::same(12))
+                            .show(ui, |ui| {
+                                for line in &self.logs {
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(line)
+                                                .monospace()
+                                                .size(11.5)
+                                                .color(TEXT_SECONDARY),
+                                        )
+                                        .wrap(),
+                                    );
+                                }
+                            });
                     });
-
-                    ui.add_space(10.0);
-                    egui::Frame::NONE
-                        .fill(BG_CONSOLE)
-                        .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
-                        .corner_radius(CornerRadius::same(8))
-                        .inner_margin(Margin::same(12))
-                        .show(ui, |ui| {
-                            for line in &self.logs {
-                                ui.label(
-                                    RichText::new(line)
-                                        .monospace()
-                                        .size(11.5)
-                                        .color(TEXT_SECONDARY),
-                                );
-                            }
-                        });
                 });
             });
 

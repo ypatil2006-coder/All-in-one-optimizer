@@ -377,7 +377,7 @@ pub fn inset_frame() -> egui::Frame {
 pub fn page_header(ui: &mut egui::Ui, title: &str, subtitle: &str) {
     ui.label(RichText::new(title).size(22.0).strong().color(TEXT_PRIMARY));
     ui.add_space(3.0);
-    ui.label(RichText::new(subtitle).size(13.0).color(TEXT_SECONDARY));
+    ui.add(egui::Label::new(RichText::new(subtitle).size(13.0).color(TEXT_SECONDARY)).wrap());
     ui.add_space(16.0);
 }
 
@@ -751,14 +751,138 @@ pub fn section_overline(ui: &mut egui::Ui, text: &str) {
 }
 
 pub fn key_value_row(ui: &mut egui::Ui, key: &str, value: &str, mono: bool, val_color: Color32) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(key).size(12.5).color(TEXT_MUTED));
-        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-            let mut rt = RichText::new(value).size(12.5).color(val_color);
-            if mono {
-                rt = rt.monospace();
-            }
-            ui.label(rt);
-        });
+    let avail = ui.available_width().max(200.0);
+    let key_w = (avail * 0.35).clamp(96.0, 145.0);
+    let val_w = (avail - key_w - 8.0).max(90.0);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.allocate_ui_with_layout(
+            Vec2::new(key_w, 0.0),
+            egui::Layout::top_down(Align::Min),
+            |ui| {
+                ui.set_width(key_w);
+                ui.set_max_width(key_w);
+                ui.add(egui::Label::new(RichText::new(key).size(12.0).color(TEXT_MUTED)).wrap());
+            },
+        );
+        ui.allocate_ui_with_layout(
+            Vec2::new(val_w, 0.0),
+            egui::Layout::top_down(Align::Max),
+            |ui| {
+                ui.set_width(val_w);
+                ui.set_max_width(val_w);
+                let mut rt = RichText::new(value).size(12.0).color(val_color);
+                if mono {
+                    rt = rt.monospace();
+                }
+                ui.add(egui::Label::new(rt).wrap());
+            },
+        );
     });
+}
+
+/// Renders two side-by-side bounded columns when `available_width >= breakpoint`,
+/// or cleanly stacks them vertically on smaller windows without ever overlapping.
+pub fn two_col_responsive(
+    ui: &mut egui::Ui,
+    breakpoint: f32,
+    gap: f32,
+    mut left: impl FnMut(&mut egui::Ui),
+    mut right: impl FnMut(&mut egui::Ui),
+) {
+    let avail = ui.available_width().max(240.0);
+    if avail >= breakpoint {
+        let col_w = ((avail - gap) * 0.5).floor().max(180.0);
+        ui.horizontal_top(|row| {
+            row.spacing_mut().item_spacing.x = gap;
+            row.allocate_ui_with_layout(
+                Vec2::new(col_w, 0.0),
+                egui::Layout::top_down(Align::Min),
+                |col| {
+                    col.set_width(col_w);
+                    col.set_max_width(col_w);
+                    left(col);
+                },
+            );
+            row.allocate_ui_with_layout(
+                Vec2::new(col_w, 0.0),
+                egui::Layout::top_down(Align::Min),
+                |col| {
+                    col.set_width(col_w);
+                    col.set_max_width(col_w);
+                    right(col);
+                },
+            );
+        });
+    } else {
+        ui.allocate_ui_with_layout(
+            Vec2::new(avail, 0.0),
+            egui::Layout::top_down(Align::Min),
+            |col| {
+                col.set_width(avail);
+                col.set_max_width(avail);
+                left(col);
+            },
+        );
+        ui.add_space(gap);
+        ui.allocate_ui_with_layout(
+            Vec2::new(avail, 0.0),
+            egui::Layout::top_down(Align::Min),
+            |col| {
+                col.set_width(avail);
+                col.set_max_width(avail);
+                right(col);
+            },
+        );
+    }
+}
+
+/// Responsive fixed-width card grid that automatically scales columns cleanly
+/// within `available_width` and never widens parent ScrollAreas.
+pub fn responsive_grid<T>(
+    ui: &mut egui::Ui,
+    items: &[T],
+    min_card_width: f32,
+    max_cols: usize,
+    gap: f32,
+    mut render_item: impl FnMut(&mut egui::Ui, usize, &T),
+) {
+    let avail = ui.available_width().max(240.0);
+    let cols = (((avail + gap) / (min_card_width + gap)).floor() as usize).clamp(1, max_cols);
+    let col_w = ((avail - gap * (cols.saturating_sub(1) as f32)) / cols as f32)
+        .floor()
+        .max(200.0);
+
+    for (row_idx, chunk) in items.chunks(cols).enumerate() {
+        if row_idx > 0 {
+            ui.add_space(gap);
+        }
+        if cols == 1 {
+            ui.allocate_ui_with_layout(
+                Vec2::new(col_w, 0.0),
+                egui::Layout::top_down(Align::Min),
+                |cell| {
+                    cell.set_width(col_w);
+                    cell.set_max_width(col_w);
+                    render_item(cell, row_idx, &chunk[0]);
+                },
+            );
+        } else {
+            ui.horizontal_top(|row| {
+                row.spacing_mut().item_spacing.x = gap;
+                for (c_idx, item) in chunk.iter().enumerate() {
+                    let abs_idx = row_idx * cols + c_idx;
+                    row.allocate_ui_with_layout(
+                        Vec2::new(col_w, 0.0),
+                        egui::Layout::top_down(Align::Min),
+                        |cell| {
+                            cell.set_width(col_w);
+                            cell.set_max_width(col_w);
+                            render_item(cell, abs_idx, item);
+                        },
+                    );
+                }
+            });
+        }
+    }
 }

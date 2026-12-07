@@ -31,7 +31,7 @@ use theme::{
     section_overline, toggle_switch, ButtonVariant, IconKind, ACCENT_CYAN, ACCENT_CYAN_BG,
     ACCENT_GOLD, ACCENT_GOLD_BG, ACCENT_GOLD_BORDER, ACCENT_GOLD_BRIGHT, AMBER_BG, AMBER_BORDER,
     AMBER_WARN, BG_CANVAS, BG_CARD, BG_HOVER, BG_RAIL, BORDER_HAIRLINE, BORDER_STRONG, GREEN_BG,
-    GREEN_BORDER, RED_BG, RED_BORDER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
+    GREEN_BORDER, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY,
 };
 
 pub const DEFAULT_HIDE_UNSUPPORTED: bool = true;
@@ -557,12 +557,14 @@ impl eframe::App for HoneApp {
                             .strong()
                             .color(TEXT_PRIMARY),
                     );
-                    ui.label(RichText::new("/").size(14.0).color(BORDER_STRONG));
-                    ui.label(
-                        RichText::new("Windows Gaming & Latency Engine")
-                            .size(12.5)
-                            .color(TEXT_MUTED),
-                    );
+                    if ctx.screen_rect().width() >= 960.0 {
+                        ui.label(RichText::new("/").size(14.0).color(BORDER_STRONG));
+                        ui.label(
+                            RichText::new("Windows Gaming & Latency Engine")
+                                .size(12.5)
+                                .color(TEXT_MUTED),
+                        );
+                    }
 
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                         if self.caps.is_admin {
@@ -632,14 +634,19 @@ impl eframe::App for HoneApp {
                 });
             });
 
-        // Left Navigation Rail
+        // Left Navigation Rail (compact cleanly on narrower windows)
+        let rail_width = if ctx.screen_rect().width() < 920.0 {
+            196.0
+        } else {
+            224.0
+        };
         egui::SidePanel::left("sidebar")
-            .exact_width(232.0)
+            .exact_width(rail_width)
             .frame(
                 egui::Frame::NONE
                     .fill(BG_RAIL)
                     .stroke(Stroke::new(1.0_f32, BORDER_HAIRLINE))
-                    .inner_margin(Margin::symmetric(14, 16)),
+                    .inner_margin(Margin::symmetric(12, 14)),
             )
             .show(ctx, |ui| {
                 section_overline(ui, "Workspace");
@@ -677,47 +684,53 @@ impl eframe::App for HoneApp {
                     ui.add_space(4.0);
                 }
 
-                // Bottom Telemetry Anchored Panel
+                // Bottom Telemetry Anchored Panel (vertical() resets bottom_up layout to top_down)
                 ui.with_layout(egui::Layout::bottom_up(Align::LEFT), |ui| {
                     let (mem_pct, mem_used, mem_total) = live_memory_usage();
                     inset_frame().show(ui, |ui| {
-                        section_overline(ui, "System Status");
-                        ui.add_space(5.0);
-                        ui.label(
-                            RichText::new(&self.caps.os_display)
-                                .size(11.5)
-                                .strong()
-                                .color(TEXT_PRIMARY),
-                        );
-                        ui.add_space(3.0);
-                        ui.label(
-                            RichText::new(format!(
-                                "RAM {mem_used:.1}/{mem_total:.1} GB ({mem_pct}%)"
-                            ))
-                            .size(11.0)
-                            .monospace()
-                            .color(ACCENT_CYAN),
-                        );
-                        ui.add_space(4.0);
-                        progress_bar(ui, mem_pct as f32 / 100.0, ACCENT_CYAN, 4.0);
-                        ui.add_space(6.0);
-                        if self.state.dry_run_mode {
-                            pill_badge_outlined(
-                                ui,
-                                "Simulation Only",
-                                AMBER_BG,
-                                AMBER_BORDER,
-                                AMBER_WARN,
+                        ui.vertical(|ui| {
+                            ui.set_width(ui.available_width());
+                            section_overline(ui, "System Status");
+                            ui.add_space(5.0);
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(&self.caps.os_display)
+                                        .size(11.5)
+                                        .strong()
+                                        .color(TEXT_PRIMARY),
+                                )
+                                .wrap(),
                             );
-                        } else {
-                            pill_badge_outlined(
-                                ui,
-                                &format!("{active_reapply_count} Active Tweaks"),
-                                ACCENT_CYAN_BG,
-                                BORDER_STRONG,
-                                ACCENT_CYAN,
+                            ui.add_space(4.0);
+                            ui.label(
+                                RichText::new(format!(
+                                    "RAM {mem_used:.1}/{mem_total:.1} GB ({mem_pct}%)"
+                                ))
+                                .size(11.0)
+                                .monospace()
+                                .color(ACCENT_CYAN),
                             );
-                        }
+                            ui.add_space(4.0);
+                            progress_bar(ui, mem_pct as f32 / 100.0, ACCENT_CYAN, 4.0);
+                            ui.add_space(7.0);
+                            if self.state.dry_run_mode {
+                                pill_badge_outlined(
+                                    ui,
+                                    "Simulation Only",
+                                    AMBER_BG,
+                                    AMBER_BORDER,
+                                    AMBER_WARN,
+                                );
+                            } else {
+                                pill_badge_outlined(
+                                    ui,
+                                    &format!("{active_reapply_count} Active Tweaks"),
+                                    ACCENT_CYAN_BG,
+                                    BORDER_STRONG,
+                                    ACCENT_CYAN,
+                                );
+                            }
+                        });
                     });
                 });
             });
@@ -746,12 +759,12 @@ impl eframe::App for HoneApp {
                             );
                         }
                         if let Some((msg, is_err)) = &self.banner_message {
-                            let (bg, border, fg) = if *is_err {
-                                (RED_BG, RED_BORDER, Color32::from_rgb(252, 165, 165))
+                            let fg = if *is_err {
+                                Color32::from_rgb(252, 165, 165)
                             } else {
-                                (GREEN_BG, GREEN_BORDER, Color32::from_rgb(134, 239, 172))
+                                Color32::from_rgb(134, 239, 172)
                             };
-                            pill_badge_outlined(ui, msg, bg, border, fg);
+                            ui.add(egui::Label::new(RichText::new(msg).size(12.0).color(fg)).wrap());
                         }
                     });
                 });
@@ -762,15 +775,19 @@ impl eframe::App for HoneApp {
             .frame(
                 egui::Frame::NONE
                     .fill(BG_CANVAS)
-                    .inner_margin(Margin::symmetric(26, 20)),
+                    .inner_margin(Margin::symmetric(22, 18)),
             )
-            .show(ctx, |ui| match self.active_tab {
-                NavTab::Home => self.render_home(ctx, ui),
-                NavTab::Roadmap => self.render_roadmap(ctx, ui),
-                NavTab::Presets => self.render_presets(ctx, ui),
-                NavTab::Optimizations => self.render_optimizations(ctx, ui),
-                NavTab::CttTools => self.render_ctt_tools(ctx, ui),
-                NavTab::Safety => self.render_safety(ctx, ui),
+            .show(ctx, |ui| {
+                let bound_w = ui.available_width().max(260.0);
+                ui.set_max_width(bound_w);
+                match self.active_tab {
+                    NavTab::Home => self.render_home(ctx, ui),
+                    NavTab::Roadmap => self.render_roadmap(ctx, ui),
+                    NavTab::Presets => self.render_presets(ctx, ui),
+                    NavTab::Optimizations => self.render_optimizations(ctx, ui),
+                    NavTab::CttTools => self.render_ctt_tools(ctx, ui),
+                    NavTab::Safety => self.render_safety(ctx, ui),
+                }
             });
 
         if trigger_reapply {
